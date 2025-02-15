@@ -3,7 +3,8 @@ package com.shopmcp.user.service;
 import com.shopmcp.user.config.UserRulesProperties;
 import com.shopmcp.user.dto.request.CreateRoleRequest;
 import com.shopmcp.user.dto.request.RoleHolderSearchRequest;
-import com.shopmcp.user.dto.request.RoleSearchRequest;
+import com.shopmcp.user.dto.request.RoleSearchFilters;
+import com.shopmcp.user.dto.request.SearchRequest;
 import com.shopmcp.user.dto.request.UpdateRoleRequest;
 import com.shopmcp.user.dto.response.ManagedUserSummaryResponse;
 import com.shopmcp.user.dto.response.PageResponse;
@@ -83,11 +84,13 @@ public class RoleService {
         return Flux.fromIterable(Arrays.asList(Permission.values())).map(RoleMapper::toPermissionResponse);
     }
 
-    public Mono<PageResponse<RoleResponse>> list(RoleSearchRequest request) {
+    public Mono<PageResponse<RoleResponse>> search(SearchRequest<RoleSearchFilters> request) {
         return Mono.defer(() -> {
-            PageQuery pageQuery = PageQuery.of(request.page(), request.size());
-            SortQuery sortQuery = SortQuery.parse(request.sort(), SORT_FIELDS, DEFAULT_SORT);
-            RoleQuery query = new RoleQuery(request.type(), SearchTokens.queryToken(request.search()).orElse(null),
+            RoleSearchFilters filters = request.filtersOr(RoleSearchFilters.NONE);
+            PageQuery pageQuery = request.pageQuery();
+            SortQuery sortQuery = SortQuery.of(request.sort(), SORT_FIELDS, DEFAULT_SORT);
+            RoleQuery query = new RoleQuery(filters.type().stream().findFirst().orElse(null),
+                    SearchTokens.queryToken(filters.phrase()).orElse(null),
                     sortQuery.field(), sortQuery.descending(), pageQuery.offset(), pageQuery.size());
             Mono<List<RoleResponse>> content = roleRepository.search(query)
                     .flatMapSequential(this::toResponse)
@@ -195,8 +198,7 @@ public class RoleService {
     }
 
     public Mono<PageResponse<ManagedUserSummaryResponse>> holders(String roleId, RoleHolderSearchRequest request) {
-        return findRole(roleId).flatMap(role -> userManagementService.searchUsers(request.status(), role.name(),
-                null, request.sort(), request.page(), request.size()));
+        return findRole(roleId).flatMap(role -> userManagementService.holders(role.name(), request));
     }
 
     private Mono<Role> findRole(String roleId) {

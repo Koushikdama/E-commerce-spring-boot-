@@ -3,7 +3,8 @@ package com.shopmcp.user.controller;
 import com.shopmcp.user.config.OpenApiConfig;
 import com.shopmcp.user.dto.request.CreateRoleRequest;
 import com.shopmcp.user.dto.request.RoleHolderSearchRequest;
-import com.shopmcp.user.dto.request.RoleSearchRequest;
+import com.shopmcp.user.dto.request.RoleSearchFilters;
+import com.shopmcp.user.dto.request.SearchRequest;
 import com.shopmcp.user.dto.request.UpdateRoleRequest;
 import com.shopmcp.user.dto.response.ManagedUserSummaryResponse;
 import com.shopmcp.user.dto.response.PageResponse;
@@ -46,10 +47,12 @@ public class RoleController {
         this.currentUserResolver = currentUserResolver;
     }
 
-    @GetMapping
-    @Operation(summary = "List or search roles", description = "Lists system and custom roles.")
-    public Mono<PageResponse<RoleResponse>> list(@Valid @ParameterObject @ModelAttribute RoleSearchRequest request) {
-        return roleService.list(request);
+    @PostMapping("/search")
+    @Operation(summary = "Search roles",
+            description = "System and custom roles, by phrase and type. Sorts by name or createdAt.")
+    public Mono<PageResponse<RoleResponse>> search(
+            @Valid @RequestBody SearchRequest<RoleSearchFilters> request) {
+        return roleService.search(request);
     }
 
     @GetMapping("/{roleId}")

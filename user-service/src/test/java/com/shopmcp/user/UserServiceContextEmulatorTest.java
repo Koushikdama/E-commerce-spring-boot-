@@ -4,6 +4,8 @@ import com.shopmcp.user.service.BootstrapService;
 import com.shopmcp.user.support.EmulatorFirestore;
 import com.shopmcp.user.support.GatewayUsers;
 import com.shopmcp.user.util.Ids;
+import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -38,7 +40,9 @@ class UserServiceContextEmulatorTest {
         StepVerifier.create(bootstrapService.seedSystemRoles()).verifyComplete();
 
         webTestClient.mutate().defaultHeaders(GatewayUsers.admin("admin-1")).build()
-                .get().uri("/api/roles?type=SYSTEM&sort=name,asc")
+                .post().uri("/api/roles/search")
+                .bodyValue(Map.of("sort", List.of(Map.of("field", "name", "direction", "ASC")),
+                        "filters", Map.of("type", List.of("SYSTEM"))))
                 .exchange()
                 .expectStatus().isOk()
                 .expectBody()

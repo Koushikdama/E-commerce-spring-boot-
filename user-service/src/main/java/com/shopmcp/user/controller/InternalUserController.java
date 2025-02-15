@@ -1,7 +1,8 @@
 package com.shopmcp.user.controller;
 
 import com.shopmcp.user.dto.request.ChangeRoleRequest;
-import com.shopmcp.user.dto.request.InternalUserSearchRequest;
+import com.shopmcp.user.dto.request.SearchRequest;
+import com.shopmcp.user.dto.request.UserSearchFilters;
 import com.shopmcp.user.dto.response.InternalAddressResponse;
 import com.shopmcp.user.dto.response.ManagedUserSummaryResponse;
 import com.shopmcp.user.dto.response.PageResponse;
@@ -53,8 +54,8 @@ public class InternalUserController {
     @PostMapping("/search")
     @Operation(summary = "Search users", description = "Used by the platform dashboard in order-service.")
     public Mono<PageResponse<ManagedUserSummaryResponse>> search(
-            @Valid @RequestBody InternalUserSearchRequest request) {
-        return userManagementService.find(request);
+            @Valid @RequestBody SearchRequest<UserSearchFilters> request) {
+        return userManagementService.search(request);
     }
 
     @GetMapping("/summary")

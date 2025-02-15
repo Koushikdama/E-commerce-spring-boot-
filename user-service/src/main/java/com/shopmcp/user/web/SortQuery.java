@@ -1,6 +1,9 @@
 package com.shopmcp.user.web;
 
+import com.shopmcp.user.dto.request.SortDirection;
+import com.shopmcp.user.dto.request.SortRequest;
 import com.shopmcp.user.exception.ValidationException;
+import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 
@@ -10,6 +13,17 @@ public record SortQuery(String field, boolean descending) {
     private static final String SEPARATOR = ",";
     private static final String DESC = "desc";
     private static final String ASC = "asc";
+
+    public static SortQuery of(List<SortRequest> sort, Set<String> allowedFields, SortQuery defaultSort) {
+        if (sort.isEmpty()) {
+            return defaultSort;
+        }
+        SortRequest requested = sort.getFirst();
+        if (!allowedFields.contains(requested.field())) {
+            throw new ValidationException(PARAMETER, "field must be one of " + allowedFields, requested.field());
+        }
+        return new SortQuery(requested.field(), requested.direction() == SortDirection.DESC);
+    }
 
     public static SortQuery parse(String sort, Set<String> allowedFields, SortQuery defaultSort) {
         if (sort == null || sort.isBlank()) {

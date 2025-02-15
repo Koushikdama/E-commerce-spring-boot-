@@ -1,9 +1,10 @@
 package com.shopmcp.user.service;
 
 import com.shopmcp.user.client.FirebaseIdentityClient;
-import com.shopmcp.user.dto.request.InternalUserSearchRequest;
+import com.shopmcp.user.dto.request.RoleHolderSearchRequest;
+import com.shopmcp.user.dto.request.SearchRequest;
 import com.shopmcp.user.dto.request.UpdateUserStatusRequest;
-import com.shopmcp.user.dto.request.UserSearchRequest;
+import com.shopmcp.user.dto.request.UserSearchFilters;
 import com.shopmcp.user.dto.response.ManagedUserDetailResponse;
 import com.shopmcp.user.dto.response.ManagedUserSummaryResponse;
 import com.shopmcp.user.dto.response.PageResponse;
@@ -25,6 +26,7 @@ import com.shopmcp.user.web.PageQuery;
 import com.shopmcp.user.web.SortQuery;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.List;
 import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -57,34 +59,36 @@ public class UserManagementService {
         this.clock = clock;
     }
 
-    public Mono<PageResponse<ManagedUserSummaryResponse>> search(UserSearchRequest request) {
-        return searchUsers(request.status(), request.role(), request.search(), request.sort(), request.page(),
-                request.size());
-    }
-
-    public Mono<PageResponse<ManagedUserSummaryResponse>> searchUsers(UserStatus status, String role,
-                                                                       String search, String sort, Integer page,
-                                                                       Integer size) {
-        return find(new InternalUserSearchRequest(search, role, status, null, null, page, size, sort));
-    }
-
-    public Mono<PageResponse<ManagedUserSummaryResponse>> find(InternalUserSearchRequest request) {
+    public Mono<PageResponse<ManagedUserSummaryResponse>> search(SearchRequest<UserSearchFilters> request) {
         return Mono.defer(() -> {
-            PageQuery pageQuery = PageQuery.of(request.page(), request.size());
-            SortQuery sortQuery = SortQuery.parse(request.sort(), SORT_FIELDS, DEFAULT_SORT);
-            if (request.hasDateRange() && !DEFAULT_SORT.field().equals(sortQuery.field())) {
-                throw new ValidationException(SORT, CREATED_SORT_REQUIRED, request.sort());
+            UserSearchFilters filters = request.filtersOr(UserSearchFilters.NONE);
+            SortQuery sort = SortQuery.of(request.sort(), SORT_FIELDS, DEFAULT_SORT);
+            if (filters.hasDateRange() && !DEFAULT_SORT.field().equals(sort.field())) {
+                throw new ValidationException(SORT, CREATED_SORT_REQUIRED, sort.field());
             }
-            UserQuery query = new UserQuery(request.status(), request.role(),
-                    SearchTokens.queryToken(request.search()).orElse(null), sortQuery.field(),
-                    sortQuery.descending(), pageQuery.offset(), pageQuery.size(), request.createdFrom(),
-                    request.createdTo());
-            return Mono.zip(userRepository.search(query).collectList(), userRepository.count(query),
-                            permissionResolver.load())
-                    .map(result -> PageResponse.of(result.getT1().stream()
-                            .map(user -> UserMapper.toManagedSummary(user, result.getT3().effective(user.roles())))
-                            .toList(), pageQuery, result.getT2()));
+            return find(filters, sort, request.pageQuery());
         });
+    }
+
+    public Mono<PageResponse<ManagedUserSummaryResponse>> holders(String role, RoleHolderSearchRequest request) {
+        return Mono.defer(() -> {
+            List<UserStatus> status = request.status() == null ? List.of() : List.of(request.status());
+            return find(new UserSearchFilters(null, status, role, null, null),
+                    SortQuery.parse(request.sort(), SORT_FIELDS, DEFAULT_SORT),
+                    PageQuery.of(request.page(), request.size()));
+        });
+    }
+
+    private Mono<PageResponse<ManagedUserSummaryResponse>> find(UserSearchFilters filters, SortQuery sort,
+                                                                PageQuery page) {
+        UserQuery query = new UserQuery(filters.status().stream().findFirst().orElse(null), filters.role(),
+                SearchTokens.queryToken(filters.phrase()).orElse(null), sort.field(), sort.descending(),
+                page.offset(), page.size(), filters.createdFrom(), filters.createdTo());
+        return Mono.zip(userRepository.search(query).collectList(), userRepository.count(query),
+                        permissionResolver.load())
+                .map(result -> PageResponse.of(result.getT1().stream()
+                        .map(user -> UserMapper.toManagedSummary(user, result.getT3().effective(user.roles())))
+                        .toList(), page, result.getT2()));
     }
 
     public Mono<UserCountsResponse> counts(Instant createdFrom, Instant createdTo) {

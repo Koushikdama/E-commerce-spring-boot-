@@ -1,9 +1,10 @@
 package com.shopmcp.user.controller;
 
 import com.shopmcp.user.config.OpenApiConfig;
+import com.shopmcp.user.dto.request.SearchRequest;
 import com.shopmcp.user.dto.request.UpdateUserRoleRequest;
 import com.shopmcp.user.dto.request.UpdateUserStatusRequest;
-import com.shopmcp.user.dto.request.UserSearchRequest;
+import com.shopmcp.user.dto.request.UserSearchFilters;
 import com.shopmcp.user.dto.response.ManagedUserDetailResponse;
 import com.shopmcp.user.dto.response.ManagedUserSummaryResponse;
 import com.shopmcp.user.dto.response.PageResponse;
@@ -14,11 +15,10 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
-import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -42,10 +42,11 @@ public class UserManagementController {
         this.currentUserResolver = currentUserResolver;
     }
 
-    @GetMapping
-    @Operation(summary = "List or search users", description = "Filters by search text, role and status.")
+    @PostMapping("/search")
+    @Operation(summary = "Search users",
+            description = "Filters by phrase, role, status and sign-up time. Sorts by createdAt, email or firstName.")
     public Mono<PageResponse<ManagedUserSummaryResponse>> search(
-            @Valid @ParameterObject @ModelAttribute UserSearchRequest request) {
+            @Valid @RequestBody SearchRequest<UserSearchFilters> request) {
         return userManagementService.search(request);
     }
 

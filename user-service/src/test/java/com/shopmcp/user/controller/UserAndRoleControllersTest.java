@@ -21,6 +21,7 @@ import com.shopmcp.user.security.CurrentUser;
 import com.shopmcp.user.support.GatewayUsers;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.http.HttpHeaders;
@@ -65,7 +66,9 @@ class UserAndRoleControllersTest extends ControllerTestSupport {
         when(userManagementService.search(any())).thenReturn(Mono.just(PageResponse.of(List.of(), 0, 20, 0)));
 
         as(GatewayUsers.staff("staff-1", "SUPPORT_AGENT", List.of("users:read", "orders:read")))
-                .get().uri("/api/users?search=rao&role=USER&status=ACTIVE&sort=email,asc")
+                .post().uri("/api/users/search")
+                .bodyValue(Map.of("sort", List.of(Map.of("field", "email", "direction", "ASC")),
+                        "filters", Map.of("phrase", "rao", "role", "USER", "status", List.of("ACTIVE"))))
                 .headers(gateway("users:read", "orders:read"))
                 .exchange()
                 .expectStatus().isOk()
@@ -75,17 +78,20 @@ class UserAndRoleControllersTest extends ControllerTestSupport {
     @Test
     void searchParametersAreValidated() {
         as(GatewayUsers.admin("admin-1"))
-                .get().uri("/api/users?size=101")
+                .post().uri("/api/users/search")
+                .bodyValue(Map.of("size", 101))
                 .exchange()
                 .expectStatus().isBadRequest()
                 .expectBody().jsonPath(PROBLEM_CODE).isEqualTo("VALIDATION_FAILED");
         as(GatewayUsers.admin("admin-1"))
-                .get().uri("/api/users?role=support")
+                .post().uri("/api/users/search")
+                .bodyValue(Map.of("filters", Map.of("role", "support")))
                 .exchange()
                 .expectStatus().isBadRequest()
                 .expectBody().jsonPath(PROBLEM_CODE).isEqualTo("VALIDATION_FAILED");
         as(GatewayUsers.admin("admin-1"))
-                .get().uri("/api/users?status=LOCKED")
+                .post().uri("/api/users/search")
+                .bodyValue(Map.of("filters", Map.of("status", List.of("LOCKED"))))
                 .exchange()
                 .expectStatus().isBadRequest()
                 .expectBody().jsonPath(PROBLEM_CODE).isEqualTo("VALIDATION_FAILED");
@@ -125,7 +131,7 @@ class UserAndRoleControllersTest extends ControllerTestSupport {
     }
 
     @Test
-    void unknownStatusValueIsMalformed() {
+    void unknownStatusValueIsAValidationFailure() {
         as(GatewayUsers.admin("admin-1"))
                 .patch().uri("/api/users/user-1/status")
                 .contentType(MediaType.APPLICATION_JSON)
@@ -133,7 +139,7 @@ class UserAndRoleControllersTest extends ControllerTestSupport {
                         {"status":"LOCKED"}""")
                 .exchange()
                 .expectStatus().isBadRequest()
-                .expectBody().jsonPath(PROBLEM_CODE).isEqualTo("MALFORMED_REQUEST");
+                .expectBody().jsonPath(PROBLEM_CODE).isEqualTo("VALIDATION_FAILED");
     }
 
     @Test

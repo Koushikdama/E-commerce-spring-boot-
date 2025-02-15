@@ -10,9 +10,11 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.shopmcp.user.client.FirebaseIdentityClient;
-import com.shopmcp.user.dto.request.InternalUserSearchRequest;
+import com.shopmcp.user.dto.request.SearchRequest;
+import com.shopmcp.user.dto.request.SortDirection;
+import com.shopmcp.user.dto.request.SortRequest;
 import com.shopmcp.user.dto.request.UpdateUserStatusRequest;
-import com.shopmcp.user.dto.request.UserSearchRequest;
+import com.shopmcp.user.dto.request.UserSearchFilters;
 import com.shopmcp.user.dto.response.UserCountsResponse;
 import com.shopmcp.user.entity.User;
 import com.shopmcp.user.entity.UserStatus;
@@ -31,6 +33,7 @@ import com.shopmcp.user.support.Users;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
@@ -144,8 +147,8 @@ class UserManagementServiceTest {
         when(userRepository.count(any())).thenReturn(Mono.just(21L));
         when(permissionResolver.load()).thenReturn(Mono.just(new RolePermissions(Map.of())));
 
-        StepVerifier.create(service.search(new UserSearchRequest(1, 20, "email,asc", "Rao", "USER",
-                        UserStatus.ACTIVE)))
+        StepVerifier.create(service.search(search(1, 20, "email",
+                        new UserSearchFilters("Rao", List.of(UserStatus.ACTIVE), "USER", null, null))))
                 .assertNext(page -> {
                     assertThat(page.totalElements()).isEqualTo(21);
                     assertThat(page.totalPages()).isEqualTo(2);
@@ -160,7 +163,7 @@ class UserManagementServiceTest {
 
     @Test
     void searchRejectsUnknownSortField() {
-        StepVerifier.create(service.search(new UserSearchRequest(null, null, "password,asc", null, null, null)))
+        StepVerifier.create(service.search(search(null, null, "password", null)))
                 .expectError(ValidationException.class)
                 .verify();
         verify(userRepository, never()).search(any());
@@ -194,9 +197,14 @@ class UserManagementServiceTest {
 
     @Test
     void dateRangeNeedsCreationSort() {
-        StepVerifier.create(service.find(new InternalUserSearchRequest(null, null, null, Users.CREATED, null, null,
-                        null, "email,asc")))
+        StepVerifier.create(service.search(search(null, null, "email",
+                        new UserSearchFilters(null, null, null, Users.CREATED, null))))
                 .expectError(ValidationException.class)
                 .verify();
+    }
+
+    private static SearchRequest<UserSearchFilters> search(Integer page, Integer size, String sortField,
+                                                           UserSearchFilters filters) {
+        return new SearchRequest<>(page, size, List.of(new SortRequest(sortField, SortDirection.ASC)), filters);
     }
 }
