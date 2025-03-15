@@ -16,7 +16,9 @@ import com.github.tomakehurst.wiremock.client.ResponseDefinitionBuilder;
 import com.shopmcp.vendor.security.Permission;
 import com.shopmcp.vendor.support.GatewayHeaders;
 import com.shopmcp.vendor.util.Ids;
+import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -77,7 +79,8 @@ class VendorLifecycleEmulatorTest {
                 .exchange()
                 .expectStatus().isNotFound()
                 .expectBody().jsonPath("$.code").isEqualTo("VENDOR_NOT_FOUND");
-        webTestClient.get().uri("/api/vendors?search=" + storeName.split(" ")[2])
+        webTestClient.post().uri("/api/vendors/search")
+                .bodyValue(Map.of("filters", Map.of("phrase", storeName.split(" ")[2])))
                 .exchange()
                 .expectStatus().isOk()
                 .expectBody().jsonPath("$.totalElements").isEqualTo(0);
@@ -89,7 +92,8 @@ class VendorLifecycleEmulatorTest {
                 .jsonPath("$.status").isEqualTo("PENDING")
                 .jsonPath("$.gstin").isEqualTo("29AAKCK4521M1ZQ")
                 .jsonPath("$.statusHistory.length()").isEqualTo(1);
-        webTestClient.get().uri("/api/vendors?status=PENDING&search=" + storeName.split(" ")[2])
+        webTestClient.post().uri("/api/vendors/search")
+                .bodyValue(Map.of("filters", Map.of("status", List.of("PENDING"), "phrase", storeName.split(" ")[2])))
                 .headers(GatewayHeaders.admin(ADMIN_ID, Permission.VENDORS_READ))
                 .exchange()
                 .expectStatus().isOk()
@@ -120,7 +124,8 @@ class VendorLifecycleEmulatorTest {
                 .jsonPath("$.businessPhone").doesNotExist()
                 .jsonPath("$.gstin").doesNotExist()
                 .jsonPath("$.memberSince").exists();
-        webTestClient.get().uri("/api/vendors?search=" + storeName.split(" ")[2])
+        webTestClient.post().uri("/api/vendors/search")
+                .bodyValue(Map.of("filters", Map.of("phrase", storeName.split(" ")[2])))
                 .exchange()
                 .expectStatus().isOk()
                 .expectBody()

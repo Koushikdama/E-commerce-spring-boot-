@@ -60,8 +60,10 @@ public class GlobalExceptionHandler implements WebExceptionHandler, Ordered {
             case MissingRequestValueException missing when IDEMPOTENCY_KEY_HEADER.equalsIgnoreCase(missing.getName()) ->
                     ProblemDetailFactory.create(exchange, ErrorCode.IDEMPOTENCY_KEY_MISSING,
                             "The Idempotency-Key header is required.");
-            case ServerWebInputException input -> ProblemDetailFactory.create(exchange, ErrorCode.MALFORMED_REQUEST,
-                    "The request could not be read.");
+            case ServerWebInputException input -> InvalidFormats.violation(input)
+                    .map(violation -> validationProblem(exchange, List.of(violation)))
+                    .orElseGet(() -> ProblemDetailFactory.create(exchange, ErrorCode.MALFORMED_REQUEST,
+                            "The request could not be read."));
             case MethodNotAllowedException notAllowed -> ProblemDetailFactory.create(exchange,
                     ErrorCode.METHOD_NOT_ALLOWED, "Method " + notAllowed.getHttpMethod() + " is not allowed.");
             case AccessDeniedException denied -> ProblemDetailFactory.create(exchange, ErrorCode.FORBIDDEN,

@@ -13,7 +13,10 @@ import com.shopmcp.vendor.client.ProductClient;
 import com.shopmcp.vendor.client.UserClient;
 import com.shopmcp.vendor.client.dto.UserSummaryDto;
 import com.shopmcp.vendor.client.dto.VisibilityUpdateResultDto;
-import com.shopmcp.vendor.dto.request.InternalVendorSearchRequest;
+import com.shopmcp.vendor.dto.request.SearchRequest;
+import com.shopmcp.vendor.dto.request.SortDirection;
+import com.shopmcp.vendor.dto.request.SortRequest;
+import com.shopmcp.vendor.dto.request.VendorSearchFilters;
 import com.shopmcp.vendor.dto.response.VendorCountsResponse;
 import com.shopmcp.vendor.entity.Vendor;
 import com.shopmcp.vendor.entity.VendorStatus;
@@ -31,7 +34,6 @@ import com.shopmcp.vendor.security.CurrentUser;
 import com.shopmcp.vendor.security.SystemRole;
 import com.shopmcp.vendor.support.VendorFixtures;
 import com.shopmcp.vendor.web.PageQuery;
-import com.shopmcp.vendor.web.SortQuery;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -288,13 +290,14 @@ class VendorModerationServiceTest {
     @Test
     void listTranslatesSortAndFilters() {
         Vendor vendor = vendor(VendorStatus.PENDING);
-        VendorSearch expected = new VendorSearch(Optional.of(VendorStatus.PENDING), Optional.of("kaveri"),
+        VendorSearch expected = new VendorSearch(List.of(VendorStatus.PENDING), Optional.of("kaveri"),
                 VendorSortField.STORE_NAME, false);
         when(vendorRepository.search(expected, PageQuery.of(0, 20))).thenReturn(Flux.just(vendor));
         when(vendorRepository.count(expected)).thenReturn(Mono.just(1L));
 
-        StepVerifier.create(service.list(VendorStatus.PENDING, "Kaveri", PageQuery.of(0, 20),
-                        new SortQuery("storeName", false)))
+        StepVerifier.create(service.search(new SearchRequest<>(0, 20,
+                        List.of(new SortRequest("storeName", SortDirection.ASC)),
+                        new VendorSearchFilters("Kaveri", List.of(VendorStatus.PENDING), null, null))))
                 .assertNext(page -> assertThat(page.content()).singleElement()
                         .satisfies(item -> assertThat(item.statusHistory()).isNull()))
                 .expectComplete()
@@ -313,9 +316,18 @@ class VendorModerationServiceTest {
     }
 
     @Test
+    void searchRejectsAnUnknownSortField() {
+        StepVerifier.create(service.search(new SearchRequest<>(null, null,
+                        List.of(new SortRequest("gstin", SortDirection.ASC)), null)))
+                .expectError(ValidationException.class)
+                .verify(TIMEOUT);
+    }
+
+    @Test
     void searchWithDateRangeNeedsCreationSort() {
-        StepVerifier.create(service.search(new InternalVendorSearchRequest(null, null,
-                        Instant.parse("2026-12-01T00:00:00Z"), null, null, null, "storeName,asc")))
+        StepVerifier.create(service.search(new SearchRequest<>(null, null,
+                        List.of(new SortRequest("storeName", SortDirection.ASC)),
+                        new VendorSearchFilters(null, null, Instant.parse("2026-12-01T00:00:00Z"), null))))
                 .expectError(ValidationException.class)
                 .verify(TIMEOUT);
     }

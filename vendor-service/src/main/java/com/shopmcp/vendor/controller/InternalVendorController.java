@@ -1,8 +1,9 @@
 package com.shopmcp.vendor.controller;
 
-import com.shopmcp.vendor.dto.request.InternalVendorSearchRequest;
+import com.shopmcp.vendor.dto.request.SearchRequest;
 import com.shopmcp.vendor.dto.request.UpdateRatingRequest;
 import com.shopmcp.vendor.dto.request.VendorBatchRequest;
+import com.shopmcp.vendor.dto.request.VendorSearchFilters;
 import com.shopmcp.vendor.dto.response.PageResponse;
 import com.shopmcp.vendor.dto.response.VendorCountsResponse;
 import com.shopmcp.vendor.dto.response.VendorDetailResponse;
@@ -53,7 +54,8 @@ public class InternalVendorController {
 
     @PostMapping("/search")
     @Operation(summary = "Search vendors", description = "Used by the platform dashboard in order-service")
-    public Mono<PageResponse<VendorDetailResponse>> search(@Valid @RequestBody InternalVendorSearchRequest request) {
+    public Mono<PageResponse<VendorDetailResponse>> search(
+            @Valid @RequestBody SearchRequest<VendorSearchFilters> request) {
         return vendorModerationService.search(request);
     }
 

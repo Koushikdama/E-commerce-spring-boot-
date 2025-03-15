@@ -173,11 +173,7 @@ public class VendorRepository {
     }
 
     private Query filtered(VendorSearch search) {
-        Query query = vendors();
-        Optional<String> status = search.status().map(Enum::name);
-        if (status.isPresent()) {
-            query = query.whereEqualTo(VendorFields.STATUS, status.get());
-        }
+        Query query = EnumQueries.whereAny(vendors(), VendorFields.STATUS, search.status());
         if (search.createdFrom() != null) {
             query = query.whereGreaterThanOrEqualTo(VendorFields.CREATED_AT,
                     FirestoreValues.timestamp(search.createdFrom()));

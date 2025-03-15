@@ -2,7 +2,8 @@ package com.shopmcp.vendor.service;
 
 import com.shopmcp.vendor.client.ProductClient;
 import com.shopmcp.vendor.client.UserClient;
-import com.shopmcp.vendor.dto.request.InternalVendorSearchRequest;
+import com.shopmcp.vendor.dto.request.SearchRequest;
+import com.shopmcp.vendor.dto.request.VendorSearchFilters;
 import com.shopmcp.vendor.dto.response.PageResponse;
 import com.shopmcp.vendor.dto.response.VendorCountsResponse;
 import com.shopmcp.vendor.dto.response.VendorDetailResponse;
@@ -29,7 +30,6 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -43,7 +43,6 @@ public class VendorModerationService {
     private static final String SORT = "sort";
     private static final String CREATED_SORT_REQUIRED = "must sort by createdAt when a date range is set";
     private static final SortQuery NEWEST_FIRST = new SortQuery(SORT_CREATED_AT, true);
-    public static final SortQuery DEFAULT_SORT = new SortQuery(SORT_CREATED_AT, true);
 
     private static final Logger log = LoggerFactory.getLogger(VendorModerationService.class);
     private static final Map<String, VendorSortField> SORT_FIELDS = Map.of(
@@ -68,33 +67,23 @@ public class VendorModerationService {
         this.clock = clock;
     }
 
-    public static Set<String> sortableFields() {
-        return SORT_FIELDS.keySet();
-    }
-
-    public Mono<PageResponse<VendorDetailResponse>> list(VendorStatus status, String search, PageQuery pageQuery,
-                                                        SortQuery sort) {
-        return find(new VendorSearch(Optional.ofNullable(status), SearchTokens.queryToken(search),
-                SORT_FIELDS.get(sort.field()), sort.descending()), pageQuery);
-    }
-
-    public Mono<PageResponse<VendorDetailResponse>> search(InternalVendorSearchRequest request) {
+    public Mono<PageResponse<VendorDetailResponse>> search(SearchRequest<VendorSearchFilters> request) {
         return Mono.defer(() -> {
-            SortQuery sort = SortQuery.parse(request.sort(), SORT_FIELDS.keySet(), NEWEST_FIRST);
-            if (request.hasDateRange() && !SORT_CREATED_AT.equals(sort.field())) {
-                throw new ValidationException(SORT, CREATED_SORT_REQUIRED, request.sort());
+            VendorSearchFilters filters = request.filtersOr(VendorSearchFilters.NONE);
+            SortQuery sort = SortQuery.of(request.sort(), SORT_FIELDS.keySet(), NEWEST_FIRST);
+            if (filters.hasDateRange() && !SORT_CREATED_AT.equals(sort.field())) {
+                throw new ValidationException(SORT, CREATED_SORT_REQUIRED, sort.field());
             }
-            return find(new VendorSearch(Optional.ofNullable(request.status()),
-                            SearchTokens.queryToken(request.search()), SORT_FIELDS.get(sort.field()),
-                            sort.descending(), request.createdFrom(), request.createdTo()),
-                    PageQuery.of(request.page(), request.size()));
+            return find(new VendorSearch(filters.status(), SearchTokens.queryToken(filters.phrase()),
+                            SORT_FIELDS.get(sort.field()), sort.descending(), filters.createdFrom(),
+                            filters.createdTo()), request.pageQuery());
         });
     }
 
     public Mono<VendorCountsResponse> counts(Instant createdFrom, Instant createdTo) {
         return Mono.zip(countByStatus(VendorStatus.PENDING), countByStatus(VendorStatus.APPROVED),
                         countByStatus(VendorStatus.REJECTED), countByStatus(VendorStatus.SUSPENDED),
-                        vendorRepository.count(new VendorSearch(Optional.empty(), Optional.empty(),
+                        vendorRepository.count(new VendorSearch(List.of(), Optional.empty(),
                                 VendorSortField.CREATED_AT, true, createdFrom, createdTo)))
                 .map(counts -> new VendorCountsResponse(
                         counts.getT1() + counts.getT2() + counts.getT3() + counts.getT4(), counts.getT1(),
@@ -102,7 +91,7 @@ public class VendorModerationService {
     }
 
     private Mono<Long> countByStatus(VendorStatus status) {
-        return vendorRepository.count(new VendorSearch(Optional.of(status), Optional.empty(),
+        return vendorRepository.count(new VendorSearch(List.of(status), Optional.empty(),
                 VendorSortField.CREATED_AT, true));
     }
 

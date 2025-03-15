@@ -231,17 +231,21 @@ class VendorRepositoryEmulatorTest {
                 .verify(TIMEOUT);
         StepVerifier.create(vendorRepository.count(approvedAudio)).expectNext(2L).expectComplete().verify(TIMEOUT);
 
-        VendorSearch allNewestFirst = new VendorSearch(Optional.empty(), Optional.empty(),
+        VendorSearch allNewestFirst = new VendorSearch(List.of(), Optional.empty(),
                 VendorSortField.CREATED_AT, true);
         StepVerifier.create(vendorRepository.count(allNewestFirst)).expectNext(3L).expectComplete().verify(TIMEOUT);
-        VendorSearch future = new VendorSearch(Optional.empty(), Optional.empty(), VendorSortField.CREATED_AT, true,
+        VendorSearch future = new VendorSearch(List.of(), Optional.empty(), VendorSortField.CREATED_AT, true,
                 Instant.now().plusSeconds(3600), null);
         StepVerifier.create(vendorRepository.count(future)).expectNext(0L).expectComplete().verify(TIMEOUT);
-        VendorSearch past = new VendorSearch(Optional.of(VendorStatus.APPROVED), Optional.empty(),
+        VendorSearch past = new VendorSearch(List.of(VendorStatus.APPROVED), Optional.empty(),
                 VendorSortField.CREATED_AT, true, null, Instant.now().plusSeconds(3600));
         StepVerifier.create(vendorRepository.search(past, PageQuery.of(0, 10)).count())
                 .expectNext(2L).expectComplete().verify(TIMEOUT);
-        VendorSearch pendingOnly = new VendorSearch(Optional.of(VendorStatus.PENDING), Optional.empty(),
+        VendorSearch approvedOrPending = new VendorSearch(List.of(VendorStatus.APPROVED, VendorStatus.PENDING),
+                Optional.empty(), VendorSortField.STORE_NAME, false);
+        StepVerifier.create(vendorRepository.search(approvedOrPending, PageQuery.of(0, 10)).count())
+                .expectNext(3L).expectComplete().verify(TIMEOUT);
+        VendorSearch pendingOnly = new VendorSearch(List.of(VendorStatus.PENDING), Optional.empty(),
                 VendorSortField.STORE_NAME, false);
         StepVerifier.create(vendorRepository.search(pendingOnly, PageQuery.of(0, 10)).map(Vendor::id))
                 .expectNext(kaveri.id())

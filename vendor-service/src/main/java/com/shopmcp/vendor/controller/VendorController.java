@@ -2,27 +2,23 @@ package com.shopmcp.vendor.controller;
 
 import com.shopmcp.vendor.config.OpenApiConfig;
 import com.shopmcp.vendor.dto.request.ApplyVendorRequest;
+import com.shopmcp.vendor.dto.request.SearchRequest;
 import com.shopmcp.vendor.dto.request.UpdateVendorProfileRequest;
+import com.shopmcp.vendor.dto.request.VendorSearchFilters;
 import com.shopmcp.vendor.dto.response.PageResponse;
 import com.shopmcp.vendor.dto.response.VendorDetailResponse;
 import com.shopmcp.vendor.dto.response.VendorResponse;
-import com.shopmcp.vendor.entity.VendorStatus;
-import com.shopmcp.vendor.exception.ValidationException;
 import com.shopmcp.vendor.security.CurrentUserResolver;
 import com.shopmcp.vendor.security.Permission;
 import com.shopmcp.vendor.service.VendorModerationService;
 import com.shopmcp.vendor.service.VendorService;
 import com.shopmcp.vendor.validation.ValidationPatterns;
-import com.shopmcp.vendor.web.PageQuery;
-import com.shopmcp.vendor.web.SortQuery;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Pattern;
-import jakarta.validation.constraints.Size;
 import java.net.URI;
-import java.util.Arrays;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -30,7 +26,6 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import reactor.core.publisher.Mono;
 
@@ -41,9 +36,6 @@ public class VendorController {
 
     public static final String BASE_PATH = "/api/vendors";
     public static final String ME_PATH = BASE_PATH + "/me";
-
-    private static final String STATUS_PARAMETER = "status";
-    private static final String STATUS_MESSAGE = "must be one of " + Arrays.toString(VendorStatus.values());
 
     private final VendorService vendorService;
     private final VendorModerationService vendorModerationService;
@@ -56,22 +48,18 @@ public class VendorController {
         this.currentUserResolver = currentUserResolver;
     }
 
-    @GetMapping
-    @Operation(summary = "List stores",
-            description = "Approved vendors sorted by store name; with vendors:read every status, the status "
-                    + "filter, sorting and private fields")
+    @PostMapping("/search")
+    @Operation(summary = "Search stores",
+            description = "Approved stores by phrase, sorted by store name. With vendors:read, every status, the "
+                    + "status and application time filters, sorting by createdAt or storeName, and private fields.")
     @SecurityRequirement(name = OpenApiConfig.BEARER_AUTH)
-    public Mono<PageResponse<VendorDetailResponse>> list(
-            @RequestParam(required = false) Integer page,
-            @RequestParam(required = false) Integer size,
-            @RequestParam(required = false) @Size(max = ValidationPatterns.SEARCH_MAX) String search,
-            @RequestParam(required = false) String status,
-            @RequestParam(required = false) String sort) {
-        PageQuery pageQuery = PageQuery.of(page, size);
+    public Mono<PageResponse<VendorDetailResponse>> search(
+            @Valid @RequestBody SearchRequest<VendorSearchFilters> request) {
         return currentUserResolver.hasPermission(Permission.VENDORS_READ)
                 .flatMap(fullView -> fullView
-                        ? vendorModerationService.list(parseStatus(status), search, pageQuery, parseSort(sort))
-                        : vendorService.listApproved(search, pageQuery));
+                        ? vendorModerationService.search(request)
+                        : vendorService.listApproved(request.filtersOr(VendorSearchFilters.NONE).phrase(),
+                                request.pageQuery()));
     }
 
     @GetMapping("/{vendorId}")
@@ -109,19 +97,5 @@ public class VendorController {
     @SecurityRequirement(name = OpenApiConfig.BEARER_AUTH)
     public Mono<VendorResponse> updateMine(@Valid @RequestBody UpdateVendorProfileRequest request) {
         return currentUserResolver.currentUser().flatMap(user -> vendorService.updateMine(user, request));
-    }
-
-    private static SortQuery parseSort(String sort) {
-        return SortQuery.parse(sort, VendorModerationService.sortableFields(), VendorModerationService.DEFAULT_SORT);
-    }
-
-    private static VendorStatus parseStatus(String status) {
-        if (status == null || status.isBlank()) {
-            return null;
-        }
-        return Arrays.stream(VendorStatus.values())
-                .filter(candidate -> candidate.name().equals(status))
-                .findFirst()
-                .orElseThrow(() -> new ValidationException(STATUS_PARAMETER, STATUS_MESSAGE, status));
     }
 }

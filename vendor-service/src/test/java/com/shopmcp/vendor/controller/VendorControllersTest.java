@@ -25,8 +25,8 @@ import com.shopmcp.vendor.service.VendorModerationService;
 import com.shopmcp.vendor.service.VendorService;
 import com.shopmcp.vendor.support.GatewayHeaders;
 import com.shopmcp.vendor.support.VendorFixtures;
-import com.shopmcp.vendor.web.SortQuery;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -85,7 +85,7 @@ class VendorControllersTest {
                 .exchange()
                 .expectStatus().isOk()
                 .expectBody()
-                .jsonPath("$.paths['/api/vendors'].get.security[*].oauth2").isNotEmpty()
+                .jsonPath("$.paths['/api/vendors/search'].post.security[*].oauth2").isNotEmpty()
                 .jsonPath("$.paths['/api/vendors/{vendorId}'].get.security[*].oauth2").isNotEmpty();
     }
 
@@ -108,7 +108,8 @@ class VendorControllersTest {
     void publicListNeedsNoTokenAndHidesPrivateFields() {
         givenPublicList();
 
-        webTestClient.get().uri("/api/vendors?search=audio")
+        webTestClient.post().uri("/api/vendors/search")
+                .bodyValue(Map.of("filters", Map.of("phrase", "audio")))
                 .exchange()
                 .expectStatus().isOk()
                 .expectBody()
@@ -119,28 +120,33 @@ class VendorControllersTest {
                 .jsonPath("$.content[0].status").doesNotExist()
                 .jsonPath("$.content[0].userId").doesNotExist()
                 .jsonPath("$.totalElements").isEqualTo(1);
-        verify(vendorModerationService, never()).list(any(), any(), any(), any());
+        verify(vendorModerationService, never()).search(any());
     }
 
     @Test
     void publicListIgnoresStatusAndSortFilters() {
         givenPublicList();
 
-        webTestClient.get().uri("/api/vendors?search=audio&status=PENDING&sort=gstin,asc")
+        webTestClient.post().uri("/api/vendors/search")
+                .bodyValue(Map.of("sort", List.of(Map.of("field", "gstin", "direction", "ASC")),
+                        "filters", Map.of("phrase", "audio", "status", List.of("PENDING"))))
                 .exchange()
                 .expectStatus().isOk()
                 .expectBody().jsonPath("$.content[0].status").doesNotExist();
-        verify(vendorModerationService, never()).list(any(), any(), any(), any());
+        verify(vendorModerationService, never()).search(any());
     }
 
     @Test
     void listWithForwardedVendorsReadShowsEveryStatusAndPrivateFields() {
         VendorDetailResponse item = VendorMapper.toDetail(vendor(VendorStatus.PENDING), List.of());
-        when(vendorModerationService.list(eq(VendorStatus.PENDING), eq(null), any(),
-                eq(new SortQuery(VendorModerationService.SORT_CREATED_AT, false))))
+        when(vendorModerationService.search(argThat(request -> request != null
+                && request.filters().status().equals(List.of(VendorStatus.PENDING))
+                && "createdAt".equals(request.sort().getFirst().field()))))
                 .thenReturn(Mono.just(PageResponse.of(List.of(item), 0, 20, 1)));
 
-        webTestClient.get().uri("/api/vendors?status=PENDING&sort=createdAt,asc")
+        webTestClient.post().uri("/api/vendors/search")
+                .bodyValue(Map.of("sort", List.of(Map.of("field", "createdAt", "direction", "ASC")),
+                        "filters", Map.of("status", List.of("PENDING"))))
                 .headers(GatewayHeaders.staff(STAFF_ID, Permission.VENDORS_READ))
                 .exchange()
                 .expectStatus().isOk()
@@ -157,17 +163,19 @@ class VendorControllersTest {
     void listWithoutVendorsReadStaysPublicForSignedInCaller() {
         givenPublicList();
 
-        webTestClient.get().uri("/api/vendors?search=audio")
+        webTestClient.post().uri("/api/vendors/search")
+                .bodyValue(Map.of("filters", Map.of("phrase", "audio")))
                 .headers(GatewayHeaders.vendor(USER_A, Permission.VENDORS_MANAGE))
                 .exchange()
                 .expectStatus().isOk()
                 .expectBody().jsonPath("$.content[0].gstin").doesNotExist();
-        verify(vendorModerationService, never()).list(any(), any(), any(), any());
+        verify(vendorModerationService, never()).search(any());
     }
 
     @Test
     void publicListRejectsOversizedPage() {
-        webTestClient.get().uri("/api/vendors?size=101")
+        webTestClient.post().uri("/api/vendors/search")
+                .bodyValue(Map.of("size", 101))
                 .exchange()
                 .expectStatus().isBadRequest()
                 .expectBody().jsonPath("$.code").isEqualTo("VALIDATION_FAILED");
@@ -175,20 +183,17 @@ class VendorControllersTest {
 
     @Test
     void publicListRejectsLongSearch() {
-        webTestClient.get().uri("/api/vendors?search=" + "a".repeat(101))
+        webTestClient.post().uri("/api/vendors/search")
+                .bodyValue(Map.of("filters", Map.of("phrase", "a".repeat(101))))
                 .exchange()
                 .expectStatus().isBadRequest()
                 .expectBody().jsonPath("$.code").isEqualTo("VALIDATION_FAILED");
     }
 
     @Test
-    void listWithVendorsReadRejectsUnknownStatusAndSort() {
-        webTestClient.get().uri("/api/vendors?status=ACTIVE")
-                .headers(GatewayHeaders.permissions(Permission.VENDORS_READ))
-                .exchange()
-                .expectStatus().isBadRequest()
-                .expectBody().jsonPath("$.code").isEqualTo("VALIDATION_FAILED");
-        webTestClient.get().uri("/api/vendors?sort=gstin,asc")
+    void listWithVendorsReadRejectsUnknownStatus() {
+        webTestClient.post().uri("/api/vendors/search")
+                .bodyValue(Map.of("filters", Map.of("status", List.of("ACTIVE"))))
                 .headers(GatewayHeaders.permissions(Permission.VENDORS_READ))
                 .exchange()
                 .expectStatus().isBadRequest()
