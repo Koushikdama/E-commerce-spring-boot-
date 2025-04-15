@@ -1,6 +1,7 @@
 package com.shopmcp.product.service;
 
-import com.shopmcp.product.dto.request.ReviewSearchCriteria;
+import com.shopmcp.product.dto.request.ReviewSearchFilters;
+import com.shopmcp.product.dto.request.SearchRequest;
 import com.shopmcp.product.dto.request.UpdateReviewStatusRequest;
 import com.shopmcp.product.dto.response.PageResponse;
 import com.shopmcp.product.dto.response.ReviewResponse;
@@ -14,6 +15,7 @@ import com.shopmcp.product.repository.ReviewRepository;
 import com.shopmcp.product.security.CurrentUser;
 import com.shopmcp.product.security.Permission;
 import com.shopmcp.product.web.PageQuery;
+import com.shopmcp.product.web.SortQuery;
 import java.util.function.Function;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -23,7 +25,8 @@ import reactor.core.publisher.Mono;
 @Service
 public class ReviewModerationService {
 
-    private static final String VENDOR_ID = "vendorId";
+    private static final String VENDOR_ID = "filters.vendorId";
+    private static final String CREATED_AT = "createdAt";
     private static final String REASON = "reason";
     private static final String REASON_REQUIRED = "must not be blank when status is HIDDEN";
     private static final String MODERATION_REQUIRED = "filter requires the " + Permission.REVIEWS_MODERATE.value()
@@ -43,11 +46,14 @@ public class ReviewModerationService {
         this.timeSource = timeSource;
     }
 
-    public Mono<PageResponse<ReviewResponse>> list(CurrentUser caller, ReviewSearchCriteria criteria) {
+    public Mono<PageResponse<ReviewResponse>> search(CurrentUser caller,
+                                                     SearchRequest<ReviewSearchFilters> request) {
         return Mono.defer(() -> {
-            PageQuery page = PageQuery.of(criteria.page(), criteria.size());
-            ReviewFilter filter = new ReviewFilter(criteria.productId(), criteria.vendorId(), criteria.status(),
-                    criteria.rating());
+            SortQuery.requireNewestFirst(request.sort(), CREATED_AT);
+            PageQuery page = request.pageQuery();
+            ReviewSearchFilters criteria = request.filtersOr(ReviewSearchFilters.NONE);
+            ReviewFilter filter = new ReviewFilter(criteria.productId(), criteria.vendorId(),
+                    criteria.status().stream().findFirst().orElse(null), criteria.rating());
             if (caller.hasPermission(Permission.REVIEWS_MODERATE)) {
                 return search(filter, page, ReviewMapper::toFull);
             }

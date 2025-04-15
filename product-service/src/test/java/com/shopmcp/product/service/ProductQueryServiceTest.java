@@ -15,9 +15,11 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.shopmcp.product.client.dto.AvailabilityDto;
-import com.shopmcp.product.dto.request.ProductSearchCriteria;
-import com.shopmcp.product.dto.request.ProductSearchRequest;
+import com.shopmcp.product.dto.request.ProductSearchFilters;
+import com.shopmcp.product.dto.request.SearchRequest;
 import com.shopmcp.product.dto.request.SearchScope;
+import com.shopmcp.product.dto.request.SortDirection;
+import com.shopmcp.product.dto.request.SortRequest;
 import com.shopmcp.product.entity.Product;
 import com.shopmcp.product.entity.ProductStatus;
 import com.shopmcp.product.exception.ProductNotFoundException;
@@ -122,7 +124,7 @@ class ProductQueryServiceTest {
 
     @Test
     void priceRangeWithNonPriceSortIsRejected() {
-        StepVerifier.create(service.search(criteria(null, null, BigDecimal.ONE, null, "createdAt,desc"),
+        StepVerifier.create(service.search(criteria(null, null, BigDecimal.ONE, null, desc("createdAt")),
                         CatalogViewer.publicOnly()))
                 .expectError(ValidationException.class)
                 .verify();
@@ -183,7 +185,7 @@ class ProductQueryServiceTest {
         when(productRepository.search(any(), any(), anyBoolean(), eq(new PageQuery(2, 5)))).thenReturn(Flux.empty());
         when(productRepository.count(any())).thenReturn(Mono.just(11L));
 
-        StepVerifier.create(service.search(new ProductSearchCriteria(null, null, null, null, null, null, 2, 5, "name"),
+        StepVerifier.create(service.search(body(2, 5, asc("name"), null),
                         CatalogViewer.publicOnly()))
                 .assertNext(page -> {
                     assertThat(page.totalPages()).isEqualTo(3);
@@ -194,7 +196,8 @@ class ProductQueryServiceTest {
 
     @Test
     void publicViewRejectsManagedSortField() {
-        StepVerifier.create(service.search(criteria(null, null, null, null, "updatedAt,desc"), CatalogViewer.publicOnly()))
+        StepVerifier.create(service.search(criteria(null, null, null, null, desc("updatedAt")),
+                        CatalogViewer.publicOnly()))
                 .expectError(ValidationException.class)
                 .verify();
         verify(productRepository, never()).search(any(), any(), anyBoolean(), any());
@@ -206,8 +209,8 @@ class ProductQueryServiceTest {
         when(productRepository.search(any(), any(), anyBoolean(), any())).thenReturn(Flux.empty());
         when(productRepository.count(any())).thenReturn(Mono.just(0L));
 
-        StepVerifier.create(service.search(new ProductSearchCriteria(null, ProductStatus.INACTIVE, null, null, null,
-                        null, null, null, null), CatalogViewer.publicOnly()))
+        StepVerifier.create(service.search(ofStore(null, null, null, ProductStatus.INACTIVE),
+                        CatalogViewer.publicOnly()))
                 .assertNext(page -> assertThat(page.content()).isEmpty())
                 .verifyComplete();
 
@@ -229,8 +232,7 @@ class ProductQueryServiceTest {
         when(enrichmentService.vendorsById(any())).thenReturn(Mono.just(Map.of()));
         when(enrichmentService.availabilityById(any())).thenReturn(Mono.just(Optional.empty()));
 
-        StepVerifier.create(service.search(new ProductSearchCriteria("acme", null, null, VENDOR_A, null, null, null,
-                        null, "updatedAt,desc"), CatalogViewer.everything()))
+        StepVerifier.create(service.search(ofStore("acme", VENDOR_A, desc("updatedAt")), CatalogViewer.everything()))
                 .assertNext(page -> {
                     assertThat(page.totalElements()).isEqualTo(1);
                     assertThat(page.content().getFirst().status()).isEqualTo("INACTIVE");
@@ -254,14 +256,30 @@ class ProductQueryServiceTest {
         when(productRepository.search(any(), any(), anyBoolean(), any())).thenReturn(Flux.empty());
         when(productRepository.count(any())).thenReturn(Mono.just(0L));
 
-        StepVerifier.create(service.search(new ProductSearchCriteria(null, ProductStatus.INACTIVE, null, null, null,
-                        null, null, null, null), CatalogViewer.everything()))
+        StepVerifier.create(service.search(ofStore(null, null, null, ProductStatus.INACTIVE),
+                        CatalogViewer.everything()))
                 .assertNext(page -> assertThat(page.content()).isEmpty())
                 .verifyComplete();
 
         ArgumentCaptor<ProductFilter> filter = ArgumentCaptor.forClass(ProductFilter.class);
         verify(productRepository).count(filter.capture());
         assertThat(filter.getValue().status()).isEqualTo(ProductStatus.INACTIVE);
+    }
+
+    @Test
+    void selectingEveryStatusMeansNoStatusFilter() {
+        when(categoryService.searchableCategoryIds(null)).thenReturn(Mono.just(List.of()));
+        when(productRepository.search(any(), any(), anyBoolean(), any())).thenReturn(Flux.empty());
+        when(productRepository.count(any())).thenReturn(Mono.just(0L));
+
+        StepVerifier.create(service.search(ofStore(null, null, null, ProductStatus.values()),
+                        CatalogViewer.everything()))
+                .expectNextCount(1)
+                .verifyComplete();
+
+        ArgumentCaptor<ProductFilter> filter = ArgumentCaptor.forClass(ProductFilter.class);
+        verify(productRepository).count(filter.capture());
+        assertThat(filter.getValue().status()).isNull();
     }
 
     @Test
@@ -311,8 +329,8 @@ class ProductQueryServiceTest {
         when(enrichmentService.vendorsById(any())).thenReturn(Mono.just(Map.of()));
         when(enrichmentService.availabilityById(any())).thenReturn(Mono.just(Optional.empty()));
 
-        StepVerifier.create(service.search(new ProductSearchCriteria("acme", ProductStatus.INACTIVE, null, VENDOR_A,
-                        null, null, null, null, "updatedAt,asc"), CatalogViewer.owner(VENDOR_A)))
+        StepVerifier.create(service.search(ofStore("acme", VENDOR_A, asc("updatedAt"), ProductStatus.INACTIVE),
+                        CatalogViewer.owner(VENDOR_A)))
                 .assertNext(page -> {
                     assertThat(page.content().getFirst().status()).isEqualTo("INACTIVE");
                     assertThat(page.content().getFirst().sku()).isEqualTo(hidden.sku());
@@ -333,8 +351,8 @@ class ProductQueryServiceTest {
         when(productRepository.search(any(), any(), anyBoolean(), any())).thenReturn(Flux.empty());
         when(productRepository.count(any())).thenReturn(Mono.just(0L));
 
-        StepVerifier.create(service.search(new ProductSearchCriteria(null, ProductStatus.INACTIVE, null, VENDOR_B,
-                        null, null, null, null, null), CatalogViewer.owner(VENDOR_A)))
+        StepVerifier.create(service.search(ofStore(null, VENDOR_B, null, ProductStatus.INACTIVE),
+                        CatalogViewer.owner(VENDOR_A)))
                 .assertNext(page -> assertThat(page.content()).isEmpty())
                 .verifyComplete();
 
@@ -348,8 +366,7 @@ class ProductQueryServiceTest {
 
     @Test
     void ownerSearchOfAnotherStoreRejectsManagedSortField() {
-        StepVerifier.create(service.search(new ProductSearchCriteria(null, null, null, VENDOR_B, null, null, null,
-                        null, "updatedAt,desc"), CatalogViewer.owner(VENDOR_A)))
+        StepVerifier.create(service.search(ofStore(null, VENDOR_B, desc("updatedAt")), CatalogViewer.owner(VENDOR_A)))
                 .expectError(ValidationException.class)
                 .verify();
     }
@@ -430,34 +447,56 @@ class ProductQueryServiceTest {
     @Test
     void invalidSearchCombinationsAreRejected() {
         Instant from = Instant.parse("2026-12-01T00:00:00Z");
-        List<ProductSearchRequest> invalid = List.of(
+        List<SearchRequest<ProductSearchFilters>> invalid = List.of(
                 request(SearchScope.MY_STORE, VENDOR_B, null, null, null, null),
                 request(SearchScope.CATALOG, null, BigDecimal.ONE, from, null, null),
                 request(SearchScope.CATALOG, null, null, from, from, null),
-                request(SearchScope.CATALOG, null, null, from, null, "name,asc"));
+                request(SearchScope.CATALOG, null, null, from, null, asc("name")));
 
-        invalid.forEach(request -> StepVerifier.create(service.find(request, CatalogViewer.owner(VENDOR_A)))
+        invalid.forEach(request -> StepVerifier.create(service.search(request, CatalogViewer.owner(VENDOR_A)))
                 .expectError(ValidationException.class)
                 .verify());
     }
 
-    private ProductFilter filterOf(ProductSearchRequest request, CatalogViewer viewer) {
+    private ProductFilter filterOf(SearchRequest<ProductSearchFilters> request, CatalogViewer viewer) {
         when(categoryService.searchableCategoryIds(null)).thenReturn(Mono.just(List.of()));
         when(productRepository.search(any(), any(), anyBoolean(), any())).thenReturn(Flux.empty());
         when(productRepository.count(any())).thenReturn(Mono.just(0L));
-        StepVerifier.create(service.find(request, viewer)).expectNextCount(1).verifyComplete();
+        StepVerifier.create(service.search(request, viewer)).expectNextCount(1).verifyComplete();
         ArgumentCaptor<ProductFilter> filter = ArgumentCaptor.forClass(ProductFilter.class);
         verify(productRepository, atLeastOnce()).count(filter.capture());
         return filter.getValue();
     }
 
-    private static ProductSearchRequest request(SearchScope scope, String vendorId, BigDecimal minPrice, Instant from,
-                                                Instant to, String sort) {
-        return new ProductSearchRequest(scope, null, null, null, vendorId, minPrice, null, from, to, null, null, sort);
+    private static SearchRequest<ProductSearchFilters> request(SearchScope scope, String vendorId,
+                                                               BigDecimal minPrice, Instant from, Instant to,
+                                                               SortRequest sort) {
+        return body(null, null, sort, new ProductSearchFilters(scope, null, null, null, vendorId, minPrice, null,
+                from, to));
     }
 
-    private static ProductSearchCriteria criteria(String q, String categoryId, BigDecimal minPrice,
-                                                  BigDecimal maxPrice, String sort) {
-        return new ProductSearchCriteria(q, null, categoryId, null, minPrice, maxPrice, null, null, sort);
+    private static SearchRequest<ProductSearchFilters> criteria(String phrase, String categoryId, BigDecimal minPrice,
+                                                                BigDecimal maxPrice, SortRequest sort) {
+        return body(null, null, sort, new ProductSearchFilters(null, phrase, null, categoryId, null, minPrice,
+                maxPrice, null, null));
+    }
+
+    private static SearchRequest<ProductSearchFilters> ofStore(String phrase, String vendorId, SortRequest sort,
+                                                               ProductStatus... status) {
+        return body(null, null, sort, new ProductSearchFilters(null, phrase, List.of(status), null, vendorId, null,
+                null, null, null));
+    }
+
+    private static SearchRequest<ProductSearchFilters> body(Integer page, Integer size, SortRequest sort,
+                                                            ProductSearchFilters filters) {
+        return new SearchRequest<>(page, size, sort == null ? List.of() : List.of(sort), filters);
+    }
+
+    private static SortRequest asc(String field) {
+        return new SortRequest(field, SortDirection.ASC);
+    }
+
+    private static SortRequest desc(String field) {
+        return new SortRequest(field, SortDirection.DESC);
     }
 }

@@ -12,7 +12,8 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.shopmcp.product.dto.request.ReviewSearchCriteria;
+import com.shopmcp.product.dto.request.ReviewSearchFilters;
+import com.shopmcp.product.dto.request.SearchRequest;
 import com.shopmcp.product.dto.request.UpdateReviewStatusRequest;
 import com.shopmcp.product.entity.Review;
 import com.shopmcp.product.entity.ReviewStatus;
@@ -58,7 +59,7 @@ class ReviewModerationServiceTest {
         ReviewFilter filter = new ReviewFilter(null, null, null, null);
         givenPage(filter);
 
-        StepVerifier.create(service.list(TestData.moderator(), criteria(null)))
+        StepVerifier.create(service.search(TestData.moderator(), criteria(null)))
                 .assertNext(page -> assertThat(page.content().getFirst().userId()).isEqualTo(USER_A))
                 .verifyComplete();
     }
@@ -69,10 +70,10 @@ class ReviewModerationServiceTest {
                 .thenReturn(Mono.just(TestData.vendor(VENDOR_A, USER_B, "APPROVED")));
         givenPage(new ReviewFilter(null, VENDOR_A, null, null));
 
-        StepVerifier.create(service.list(TestData.vendorUser(USER_B), criteria(null)))
+        StepVerifier.create(service.search(TestData.vendorUser(USER_B), criteria(null)))
                 .assertNext(page -> assertThat(page.content().getFirst().userId()).isNull())
                 .verifyComplete();
-        StepVerifier.create(service.list(TestData.vendorUser(USER_B), criteria(VENDOR_A)))
+        StepVerifier.create(service.search(TestData.vendorUser(USER_B), criteria(VENDOR_A)))
                 .expectError(ValidationException.class).verify();
     }
 
@@ -102,7 +103,7 @@ class ReviewModerationServiceTest {
         when(reviewRepository.count(filter)).thenReturn(Mono.just(1L));
     }
 
-    private static ReviewSearchCriteria criteria(String vendorId) {
-        return new ReviewSearchCriteria(vendorId, null, null, null, null, null);
+    private static SearchRequest<ReviewSearchFilters> criteria(String vendorId) {
+        return new SearchRequest<>(null, null, null, new ReviewSearchFilters(vendorId, null, null, null));
     }
 }

@@ -2,9 +2,10 @@ package com.shopmcp.product.service;
 
 import com.shopmcp.product.client.dto.AvailabilityDto;
 import com.shopmcp.product.client.dto.VendorSummaryDto;
-import com.shopmcp.product.dto.request.ProductSearchCriteria;
-import com.shopmcp.product.dto.request.ProductSearchRequest;
+import com.shopmcp.product.dto.request.ProductSearchFilters;
+import com.shopmcp.product.dto.request.SearchRequest;
 import com.shopmcp.product.dto.request.SearchScope;
+import com.shopmcp.product.dto.request.SortRequest;
 import com.shopmcp.product.dto.response.AvailabilityResponse;
 import com.shopmcp.product.dto.response.PageResponse;
 import com.shopmcp.product.dto.response.ProductDetailResponse;
@@ -34,9 +35,9 @@ import reactor.core.publisher.Mono;
 public class ProductQueryService {
 
     private static final String SORT_PARAMETER = "sort";
-    private static final String VENDOR_PARAMETER = "vendorId";
-    private static final String CREATED_FROM_PARAMETER = "createdFrom";
-    private static final String CREATED_TO_PARAMETER = "createdTo";
+    private static final String VENDOR_PARAMETER = "filters.vendorId";
+    private static final String CREATED_FROM_PARAMETER = "filters.createdFrom";
+    private static final String CREATED_TO_PARAMETER = "filters.createdTo";
     private static final String OWN_STORE_ONLY = "must be your own store when scope is MY_STORE";
     private static final String CREATED_ORDER = "must be after createdFrom";
     private static final String CREATED_WITH_PRICE = "cannot be combined with minPrice or maxPrice";
@@ -55,18 +56,16 @@ public class ProductQueryService {
         this.enrichmentService = enrichmentService;
     }
 
-    public Mono<PageResponse<ProductSummaryResponse>> search(ProductSearchCriteria criteria, CatalogViewer viewer) {
-        return find(ProductSearchRequest.from(criteria), viewer);
-    }
-
-    public Mono<PageResponse<ProductSummaryResponse>> find(ProductSearchRequest criteria, CatalogViewer viewer) {
+    public Mono<PageResponse<ProductSummaryResponse>> search(SearchRequest<ProductSearchFilters> request,
+                                                             CatalogViewer viewer) {
         return Mono.defer(() -> {
+            ProductSearchFilters criteria = request.filtersOr(ProductSearchFilters.NONE);
             String vendorId = resolveVendorId(criteria, viewer);
             CatalogView view = viewer.viewOf(vendorId);
-            PageQuery page = PageQuery.of(criteria.page(), criteria.size());
+            PageQuery page = request.pageQuery();
             requireValidDateRange(criteria);
-            SortQuery sort = resolveSort(criteria, view);
-            KeywordFilter keyword = KeywordFilter.of(criteria.q());
+            SortQuery sort = resolveSort(request.sort(), criteria, view);
+            KeywordFilter keyword = KeywordFilter.of(criteria.phrase());
             if (keyword.matchesNothing()) {
                 return Mono.just(PageResponse.<ProductSummaryResponse>of(List.of(), page, 0));
             }
@@ -114,12 +113,13 @@ public class ProductQueryService {
                         .toList());
     }
 
-    private static ProductFilter filter(ProductSearchRequest criteria, String token, List<String> categoryIds,
+    private static ProductFilter filter(ProductSearchFilters criteria, String token, List<String> categoryIds,
                                         String vendorId, CatalogView view) {
         Long minPrice = minorUnits(criteria.minPrice());
         Long maxPrice = minorUnits(criteria.maxPrice());
         return view.isFull()
-                ? ProductFilter.managed(token, categoryIds, vendorId, criteria.status(), minPrice, maxPrice)
+                ? ProductFilter.managed(token, categoryIds, vendorId,
+                        criteria.status().stream().findFirst().orElse(null), minPrice, maxPrice)
                 : ProductFilter.visible(token, categoryIds, vendorId, minPrice, maxPrice);
     }
 
@@ -151,7 +151,7 @@ public class ProductQueryService {
                 .orElseGet(AvailabilityResponse::unknown);
     }
 
-    private static String resolveVendorId(ProductSearchRequest criteria, CatalogViewer viewer) {
+    private static String resolveVendorId(ProductSearchFilters criteria, CatalogViewer viewer) {
         if (criteria.scope() == SearchScope.CATALOG) {
             return criteria.vendorId();
         }
@@ -161,7 +161,7 @@ public class ProductQueryService {
         return viewer.ownVendorId();
     }
 
-    private static void requireValidDateRange(ProductSearchRequest criteria) {
+    private static void requireValidDateRange(ProductSearchFilters criteria) {
         if (criteria.hasDateRange() && criteria.hasPriceRange()) {
             throw new ValidationException(CREATED_FROM_PARAMETER, CREATED_WITH_PRICE, criteria.createdFrom());
         }
@@ -171,19 +171,19 @@ public class ProductQueryService {
         }
     }
 
-    private static SortQuery resolveSort(ProductSearchRequest criteria, CatalogView view) {
-        String sort = criteria.sort();
+    private static SortQuery resolveSort(List<SortRequest> sort, ProductSearchFilters criteria,
+                                         CatalogView view) {
         Set<String> allowedFields = view.isFull() ? ProductSorts.MANAGED_FIELDS : ProductSorts.PUBLIC_FIELDS;
         if (!criteria.hasPriceRange()) {
-            SortQuery resolved = SortQuery.parse(sort, allowedFields, ProductSorts.NEWEST_FIRST);
+            SortQuery resolved = SortQuery.of(sort, allowedFields, ProductSorts.NEWEST_FIRST);
             if (criteria.hasDateRange() && !ProductSortField.CREATED_AT.apiName().equals(resolved.field())) {
-                throw new ValidationException(SORT_PARAMETER, CREATED_SORT_REQUIRED, sort);
+                throw new ValidationException(SORT_PARAMETER, CREATED_SORT_REQUIRED, resolved.field());
             }
             return resolved;
         }
-        SortQuery resolved = SortQuery.parse(sort, allowedFields, ProductSorts.CHEAPEST_FIRST);
+        SortQuery resolved = SortQuery.of(sort, allowedFields, ProductSorts.CHEAPEST_FIRST);
         if (!ProductSortField.PRICE.apiName().equals(resolved.field())) {
-            throw new ValidationException(SORT_PARAMETER, PRICE_SORT_REQUIRED, sort);
+            throw new ValidationException(SORT_PARAMETER, PRICE_SORT_REQUIRED, resolved.field());
         }
         return resolved;
     }

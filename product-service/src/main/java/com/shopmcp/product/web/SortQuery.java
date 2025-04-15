@@ -1,32 +1,31 @@
 package com.shopmcp.product.web;
 
+import com.shopmcp.product.dto.request.SortDirection;
+import com.shopmcp.product.dto.request.SortRequest;
 import com.shopmcp.product.exception.ValidationException;
-import java.util.Locale;
+import java.util.List;
 import java.util.Set;
 
 public record SortQuery(String field, boolean descending) {
 
     private static final String PARAMETER = "sort";
-    private static final String SEPARATOR = ",";
-    private static final String DESC = "desc";
-    private static final String ASC = "asc";
 
-    public static SortQuery parse(String sort, Set<String> allowedFields, SortQuery defaultSort) {
-        if (sort == null || sort.isBlank()) {
+    public static SortQuery of(List<SortRequest> sort, Set<String> allowedFields, SortQuery defaultSort) {
+        if (sort.isEmpty()) {
             return defaultSort;
         }
-        String[] parts = sort.split(SEPARATOR, -1);
-        String field = parts[0].trim();
-        if (!allowedFields.contains(field) || parts.length > 2) {
-            throw new ValidationException(PARAMETER, "must be one of " + allowedFields, sort);
+        SortRequest requested = sort.getFirst();
+        if (!allowedFields.contains(requested.field())) {
+            throw new ValidationException(PARAMETER, "field must be one of " + allowedFields, requested.field());
         }
-        if (parts.length == 1) {
-            return new SortQuery(field, false);
+        return new SortQuery(requested.field(), requested.direction() == SortDirection.DESC);
+    }
+
+    public static void requireNewestFirst(List<SortRequest> sort, String field) {
+        SortQuery newestFirst = new SortQuery(field, true);
+        if (!newestFirst.equals(of(sort, Set.of(field), newestFirst))) {
+            throw new ValidationException(PARAMETER, "only " + field + " DESC is supported",
+                    sort.getFirst().direction());
         }
-        String direction = parts[1].trim().toLowerCase(Locale.ROOT);
-        if (!DESC.equals(direction) && !ASC.equals(direction)) {
-            throw new ValidationException(PARAMETER, "direction must be asc or desc", sort);
-        }
-        return new SortQuery(field, DESC.equals(direction));
     }
 }

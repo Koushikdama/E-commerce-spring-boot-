@@ -28,6 +28,7 @@ import com.shopmcp.product.support.EmulatorSupport;
 import com.shopmcp.product.support.GatewayRequests;
 import com.shopmcp.product.support.TestData;
 import java.time.Duration;
+import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.AfterAll;
@@ -60,7 +61,6 @@ class ProductServiceIntegrationTest {
     private static final String PRODUCT_PATH = "/api/products/{id}";
     private static final String STATUS_PATH = "/api/products/{id}/status";
     private static final String IMAGES_PATH = "/api/products/{id}/images";
-    private static final String VENDOR_LISTING = "/api/products?vendorId={vendorId}&q=earbuds";
     private static final String REVIEWS_PATH = "/api/products/{id}/reviews";
     private static final String CUSTOMER = "44444444-4444-4444-8444-444444444444";
     private static final String VENDOR_RATING = "/internal/vendors/" + VENDOR_A + "/rating";
@@ -144,10 +144,12 @@ class ProductServiceIntegrationTest {
                     .withRequestBody(matchingJsonPath("$.type", equalTo("REVIEW_RECEIVED"))));
         });
 
-        String reviewId = webTestClient.get().uri("/api/reviews").headers(storeManager(USER_A)).exchange()
+        String reviewId = webTestClient.post().uri("/api/reviews/search")
+                .bodyValue(Map.of()).headers(storeManager(USER_A)).exchange()
                 .expectStatus().isOk()
                 .expectBody(JsonNode.class).returnResult().getResponseBody().at("/content/0/id").asString();
-        webTestClient.get().uri("/api/reviews").headers(storeManager(USER_B)).exchange()
+        webTestClient.post().uri("/api/reviews/search")
+                .bodyValue(Map.of()).headers(storeManager(USER_B)).exchange()
                 .expectStatus().isOk().expectBody().jsonPath("$.totalElements").isEqualTo(0);
         moderate(reviewId, "{\"status\":\"HIDDEN\"}").expectStatus().isBadRequest();
         moderate(reviewId, "{\"status\":\"HIDDEN\",\"reason\":\"Abusive\"}").expectStatus().isOk();
@@ -312,7 +314,9 @@ class ProductServiceIntegrationTest {
                 .expectStatus().isOk()
                 .expectBody().jsonPath("$.status").isEqualTo("INACTIVE");
 
-        webTestClient.get().uri(VENDOR_LISTING + "&status=INACTIVE&sort=updatedAt,desc", VENDOR_A)
+        webTestClient.post().uri("/api/products/search")
+                .bodyValue(Map.of("sort", List.of(Map.of("field", "updatedAt", "direction", "DESC")),
+                        "filters", Map.of("vendorId", VENDOR_A, "phrase", "earbuds", "status", List.of("INACTIVE"))))
                 .headers(storeManager(USER_A))
                 .exchange()
                 .expectStatus().isOk()
@@ -321,12 +325,14 @@ class ProductServiceIntegrationTest {
                 .jsonPath("$.content[0].id").isEqualTo(productId)
                 .jsonPath("$.content[0].status").isEqualTo("INACTIVE")
                 .jsonPath("$.content[0].sku").isEqualTo("ACME-EB-1");
-        webTestClient.get().uri(VENDOR_LISTING, VENDOR_A)
+        webTestClient.post().uri("/api/products/search")
+                .bodyValue(Map.of("filters", Map.of("vendorId", VENDOR_A, "phrase", "earbuds")))
                 .headers(storeManager(USER_B))
                 .exchange()
                 .expectStatus().isOk()
                 .expectBody().jsonPath("$.totalElements").isEqualTo(0);
-        webTestClient.get().uri(VENDOR_LISTING, VENDOR_A)
+        webTestClient.post().uri("/api/products/search")
+                .bodyValue(Map.of("filters", Map.of("vendorId", VENDOR_A, "phrase", "earbuds")))
                 .exchange()
                 .expectStatus().isOk()
                 .expectBody().jsonPath("$.totalElements").isEqualTo(0);
@@ -337,7 +343,8 @@ class ProductServiceIntegrationTest {
                 .bodyValue("{\"status\":\"ACTIVE\"}")
                 .exchange()
                 .expectStatus().isOk();
-        webTestClient.get().uri(VENDOR_LISTING, VENDOR_A)
+        webTestClient.post().uri("/api/products/search")
+                .bodyValue(Map.of("filters", Map.of("vendorId", VENDOR_A, "phrase", "earbuds")))
                 .headers(storeManager(USER_B))
                 .exchange()
                 .expectStatus().isOk()
@@ -431,7 +438,9 @@ class ProductServiceIntegrationTest {
         String audio = createCategoryTree();
         String productId = createProduct(audio);
 
-        webTestClient.get().uri("/api/products?q=earbuds&sort=price,asc")
+        webTestClient.post().uri("/api/products/search")
+                .bodyValue(Map.of("sort", List.of(Map.of("field", "price", "direction", "ASC")),
+                        "filters", Map.of("phrase", "earbuds")))
                 .exchange()
                 .expectStatus().isOk()
                 .expectBody()
@@ -445,7 +454,8 @@ class ProductServiceIntegrationTest {
                 .expectStatus().isOk()
                 .expectBody().jsonPath("$.updatedCount").isEqualTo(1);
 
-        webTestClient.get().uri("/api/products?q=earbuds")
+        webTestClient.post().uri("/api/products/search")
+                .bodyValue(Map.of("filters", Map.of("phrase", "earbuds")))
                 .exchange()
                 .expectStatus().isOk()
                 .expectBody().jsonPath("$.totalElements").isEqualTo(0);
@@ -453,7 +463,8 @@ class ProductServiceIntegrationTest {
                 .exchange()
                 .expectStatus().isNotFound();
 
-        webTestClient.get().uri("/api/products?q=earbuds")
+        webTestClient.post().uri("/api/products/search")
+                .bodyValue(Map.of("filters", Map.of("phrase", "earbuds")))
                 .headers(gateway("products:read"))
                 .exchange()
                 .expectStatus().isOk()
@@ -487,11 +498,13 @@ class ProductServiceIntegrationTest {
         webTestClient.get().uri("/api/products/{id}", productId)
                 .exchange()
                 .expectStatus().isNotFound();
-        webTestClient.get().uri("/api/products?status=INACTIVE")
+        webTestClient.post().uri("/api/products/search")
+                .bodyValue(Map.of("filters", Map.of("status", List.of("INACTIVE"))))
                 .exchange()
                 .expectStatus().isOk()
                 .expectBody().jsonPath("$.totalElements").isEqualTo(0);
-        webTestClient.get().uri("/api/products?status=INACTIVE")
+        webTestClient.post().uri("/api/products/search")
+                .bodyValue(Map.of("filters", Map.of("status", List.of("INACTIVE"))))
                 .headers(gateway("products:read"))
                 .exchange()
                 .expectStatus().isOk()

@@ -3,23 +3,24 @@ package com.shopmcp.product.dto.request;
 import com.shopmcp.product.entity.ProductStatus;
 import com.shopmcp.product.validation.ProductConstraints;
 import com.shopmcp.product.validation.ValidPriceRange;
+import com.shopmcp.product.web.EnumSelection;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Digits;
-import jakarta.validation.constraints.Max;
-import jakarta.validation.constraints.Min;
-import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.List;
 import org.hibernate.validator.constraints.UUID;
 
 @ValidPriceRange
-public record ProductSearchRequest(
+public record ProductSearchFilters(
         SearchScope scope,
-        @Size(min = ProductConstraints.QUERY_MIN, max = ProductConstraints.QUERY_MAX) String q,
-        ProductStatus status,
-        @UUID String categoryId,
-        @UUID String vendorId,
+        @Size(min = ProductConstraints.QUERY_MIN, max = ProductConstraints.QUERY_MAX) String phrase,
+        List<@NotNull ProductStatus> status,
+        @Schema(format = "uuid") @UUID String categoryId,
+        @Schema(format = "uuid") @UUID String vendorId,
         @DecimalMin(ProductConstraints.MIN_FILTER_PRICE)
         @Digits(integer = ProductConstraints.FILTER_PRICE_INTEGER_DIGITS,
                 fraction = ProductConstraints.PRICE_FRACTION_DIGITS)
@@ -29,19 +30,14 @@ public record ProductSearchRequest(
                 fraction = ProductConstraints.PRICE_FRACTION_DIGITS)
         BigDecimal maxPrice,
         Instant createdFrom,
-        Instant createdTo,
-        @Min(0) Integer page,
-        @Min(1) @Max(ProductConstraints.PAGE_SIZE_MAX) Integer size,
-        @Pattern(regexp = ProductConstraints.PRODUCT_SORT_PATTERN) String sort) implements PriceRange {
+        Instant createdTo) implements PriceRange {
 
-    public ProductSearchRequest {
+    public static final ProductSearchFilters NONE =
+            new ProductSearchFilters(null, null, null, null, null, null, null, null, null);
+
+    public ProductSearchFilters {
         scope = scope == null ? SearchScope.CATALOG : scope;
-    }
-
-    public static ProductSearchRequest from(ProductSearchCriteria criteria) {
-        return new ProductSearchRequest(SearchScope.CATALOG, criteria.q(), criteria.status(), criteria.categoryId(),
-                criteria.vendorId(), criteria.minPrice(), criteria.maxPrice(), null, null, criteria.page(),
-                criteria.size(), criteria.sort());
+        status = EnumSelection.of(status);
     }
 
     public boolean hasPriceRange() {

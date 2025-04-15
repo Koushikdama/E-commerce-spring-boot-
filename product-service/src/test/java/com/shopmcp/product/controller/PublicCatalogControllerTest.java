@@ -29,6 +29,7 @@ import com.shopmcp.product.service.CatalogViewer;
 import com.shopmcp.product.support.TestData;
 import com.shopmcp.product.web.PageQuery;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -79,8 +80,9 @@ class PublicCatalogControllerTest extends ControllerTestSupport {
                 List.of(ProductMapper.toSummary(TestData.product(PRODUCT_ID, VENDOR_A, AUDIO), null, null, null)),
                 pageQuery, 1)));
 
-        webTestClient.get().uri("/api/products?q=earbuds&categoryId={c}&minPrice=100&maxPrice=5000&sort=price,asc",
-                        AUDIO)
+        webTestClient.post().uri("/api/products/search")
+                .bodyValue(Map.of("sort", List.of(Map.of("field", "price", "direction", "ASC")),
+                        "filters", Map.of("phrase", "earbuds", "categoryId", AUDIO, "minPrice", 100, "maxPrice", 5000)))
                 .exchange()
                 .expectStatus().isOk()
                 .expectBody()
@@ -88,8 +90,9 @@ class PublicCatalogControllerTest extends ControllerTestSupport {
                 .jsonPath("$.content[0].inStock").isEmpty()
                 .jsonPath("$.content[0].status").doesNotExist()
                 .jsonPath("$.content[0].sku").doesNotExist();
-        verify(productQueryService).search(argThat(criteria -> "earbuds".equals(criteria.q())
-                && AUDIO.equals(criteria.categoryId()) && "price,asc".equals(criteria.sort())),
+        verify(productQueryService).search(argThat(request -> "earbuds".equals(request.filters().phrase())
+                && AUDIO.equals(request.filters().categoryId())
+                && "price".equals(request.sort().getFirst().field())),
                 eq(CatalogViewer.publicOnly()));
     }
 
@@ -100,7 +103,9 @@ class PublicCatalogControllerTest extends ControllerTestSupport {
         when(productQueryService.search(any(), eq(CatalogViewer.everything()))).thenReturn(Mono.just(PageResponse.of(
                 List.of(ProductMapper.toFullSummary(hidden, null, null, null)), PageQuery.of(0, 20), 1)));
 
-        webTestClient.get().uri("/api/products?status=INACTIVE&vendorId={v}&sort=updatedAt,desc", VENDOR_A)
+        webTestClient.post().uri("/api/products/search")
+                .bodyValue(Map.of("sort", List.of(Map.of("field", "updatedAt", "direction", "DESC")),
+                        "filters", Map.of("status", List.of("INACTIVE"), "vendorId", VENDOR_A)))
                 .headers(gateway("products:read"))
                 .exchange()
                 .expectStatus().isOk()
@@ -110,8 +115,9 @@ class PublicCatalogControllerTest extends ControllerTestSupport {
                 .jsonPath("$.content[0].vendorId").isEqualTo(VENDOR_A)
                 .jsonPath("$.content[0].vendorActive").isEqualTo(true)
                 .jsonPath("$.content[0].sku").exists();
-        verify(productQueryService).search(argThat(criteria -> criteria.status() == ProductStatus.INACTIVE
-                && VENDOR_A.equals(criteria.vendorId())), eq(CatalogViewer.everything()));
+        verify(productQueryService).search(argThat(request -> request.filters().status()
+                .equals(List.of(ProductStatus.INACTIVE))
+                && VENDOR_A.equals(request.filters().vendorId())), eq(CatalogViewer.everything()));
     }
 
     @Test
@@ -121,7 +127,8 @@ class PublicCatalogControllerTest extends ControllerTestSupport {
         when(productQueryService.search(any(), any())).thenReturn(Mono.just(emptyPage()));
 
         webTestClient.mutateWith(asVendor(USER_A))
-                .get().uri("/api/products")
+                .post().uri("/api/products/search")
+                .bodyValue(Map.of())
                 .headers(gateway("categories:manage", STORE_MANAGE))
                 .exchange()
                 .expectStatus().isOk();
@@ -135,7 +142,8 @@ class PublicCatalogControllerTest extends ControllerTestSupport {
         when(productQueryService.search(any(), any())).thenReturn(Mono.just(emptyPage()));
 
         webTestClient.mutateWith(asVendor(USER_A))
-                .get().uri("/api/products")
+                .post().uri("/api/products/search")
+                .bodyValue(Map.of())
                 .headers(gateway(STORE_MANAGE))
                 .exchange()
                 .expectStatus().isOk();
@@ -144,28 +152,29 @@ class PublicCatalogControllerTest extends ControllerTestSupport {
 
     @Test
     void visitorsCanSearchWithABody() {
-        when(productQueryService.find(any(), any())).thenReturn(Mono.just(emptyPage()));
+        when(productQueryService.search(any(), any())).thenReturn(Mono.just(emptyPage()));
 
         webTestClient.post().uri("/api/products/search")
                 .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue("{\"q\":\"earbuds\",\"createdFrom\":\"2026-12-01T00:00:00Z\",\"page\":0,\"size\":10}")
+                .bodyValue("{\"page\":0,\"size\":10,\"filters\":{\"phrase\":\"earbuds\","
+                        + "\"createdFrom\":\"2026-12-01T00:00:00Z\"}}")
                 .exchange()
                 .expectStatus().isOk();
-        verify(productQueryService).find(argThat(request -> request.scope() == SearchScope.CATALOG
-                && request.createdFrom() != null && request.size() == 10), eq(CatalogViewer.publicOnly()));
+        verify(productQueryService).search(argThat(request -> request.filters().scope() == SearchScope.CATALOG
+                && request.filters().createdFrom() != null && request.size() == 10), eq(CatalogViewer.publicOnly()));
     }
 
     @Test
     void myStoreSearchNeedsAStore() {
         webTestClient.post().uri("/api/products/search")
                 .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue("{\"scope\":\"MY_STORE\"}")
+                .bodyValue("{\"filters\":{\"scope\":\"MY_STORE\"}}")
                 .exchange()
                 .expectStatus().isUnauthorized();
         webTestClient.mutateWith(asStaff()).post().uri("/api/products/search")
                 .headers(gateway("products:read"))
                 .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue("{\"scope\":\"MY_STORE\"}")
+                .bodyValue("{\"filters\":{\"scope\":\"MY_STORE\"}}")
                 .exchange()
                 .expectStatus().isForbidden();
         verifyNoInteractions(productQueryService);
@@ -173,7 +182,9 @@ class PublicCatalogControllerTest extends ControllerTestSupport {
 
     @Test
     void searchBodyIsValidated() {
-        for (String body : List.of("{\"size\":101}", "{\"vendorId\":\"x\"}", "{\"minPrice\":9,\"maxPrice\":1}")) {
+        for (String body : List.of("{\"size\":101}", "{\"filters\":{\"vendorId\":\"x\"}}",
+                "{\"filters\":{\"minPrice\":9,\"maxPrice\":1}}",
+                "{\"sort\":[{\"field\":\"price\"},{\"field\":\"createdAt\"}]}")) {
             webTestClient.post().uri("/api/products/search")
                     .contentType(MediaType.APPLICATION_JSON)
                     .bodyValue(body)
@@ -190,12 +201,15 @@ class PublicCatalogControllerTest extends ControllerTestSupport {
         when(productQueryService.search(any(), any())).thenReturn(Mono.just(emptyPage()));
 
         webTestClient.mutateWith(asVendor(USER_A))
-                .get().uri("/api/products?vendorId={v}&status=INACTIVE&sort=updatedAt,desc", VENDOR_A)
+                .post().uri("/api/products/search")
+                .bodyValue(Map.of("sort", List.of(Map.of("field", "updatedAt", "direction", "DESC")),
+                        "filters", Map.of("vendorId", VENDOR_A, "status", List.of("INACTIVE"))))
                 .headers(gateway(STORE_MANAGE))
                 .exchange()
                 .expectStatus().isOk();
-        verify(productQueryService).search(argThat(criteria -> VENDOR_A.equals(criteria.vendorId())
-                && criteria.status() == ProductStatus.INACTIVE), eq(CatalogViewer.owner(VENDOR_A)));
+        verify(productQueryService).search(argThat(request -> VENDOR_A.equals(request.filters().vendorId())
+                && request.filters().status().equals(List.of(ProductStatus.INACTIVE))),
+                eq(CatalogViewer.owner(VENDOR_A)));
     }
 
     @Test
@@ -204,7 +218,8 @@ class PublicCatalogControllerTest extends ControllerTestSupport {
         when(productQueryService.search(any(), any())).thenReturn(Mono.just(emptyPage()));
 
         webTestClient.mutateWith(asVendor(USER_A))
-                .get().uri("/api/products?vendorId={v}", VENDOR_A)
+                .post().uri("/api/products/search")
+                .bodyValue(Map.of("filters", Map.of("vendorId", VENDOR_A)))
                 .headers(gateway(STORE_MANAGE))
                 .exchange()
                 .expectStatus().isOk();
@@ -233,7 +248,8 @@ class PublicCatalogControllerTest extends ControllerTestSupport {
     void storeManagerWithoutUserIdStaysPublic() {
         when(productQueryService.search(any(), any())).thenReturn(Mono.just(emptyPage()));
 
-        webTestClient.get().uri("/api/products?vendorId={v}", VENDOR_A)
+        webTestClient.post().uri("/api/products/search")
+                .bodyValue(Map.of("filters", Map.of("vendorId", VENDOR_A)))
                 .headers(gateway(STORE_MANAGE))
                 .exchange()
                 .expectStatus().isOk();
@@ -274,26 +290,19 @@ class PublicCatalogControllerTest extends ControllerTestSupport {
 
     @Test
     void invertedPriceRangeIsRejected() {
-        webTestClient.get().uri("/api/products?minPrice=500&maxPrice=100")
+        webTestClient.post().uri("/api/products/search")
+                .bodyValue(Map.of("filters", Map.of("minPrice", 500, "maxPrice", 100)))
                 .exchange()
                 .expectStatus().isBadRequest()
                 .expectBody()
                 .jsonPath(CODE).isEqualTo("VALIDATION_FAILED")
-                .jsonPath("$.errors[0].field").isEqualTo("maxPrice");
+                .jsonPath("$.errors[0].field").isEqualTo("filters.maxPrice");
     }
 
     @Test
     void oversizedPageIsRejected() {
-        webTestClient.get().uri("/api/products?size=101")
-                .exchange()
-                .expectStatus().isBadRequest()
-                .expectBody()
-                .jsonPath(CODE).isEqualTo("VALIDATION_FAILED");
-    }
-
-    @Test
-    void unsupportedSortIsRejected() {
-        webTestClient.get().uri("/api/products?sort=vendorId,asc")
+        webTestClient.post().uri("/api/products/search")
+                .bodyValue(Map.of("size", 101))
                 .exchange()
                 .expectStatus().isBadRequest()
                 .expectBody()
