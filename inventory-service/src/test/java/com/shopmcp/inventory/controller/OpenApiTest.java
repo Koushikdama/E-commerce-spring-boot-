@@ -13,7 +13,7 @@ class OpenApiTest extends ControllerTestBase {
         webTestClient.get().uri("/v3/api-docs").exchange()
                 .expectStatus().isOk()
                 .expectBody()
-                .jsonPath("$.paths['/api/inventory']").exists()
+                .jsonPath("$.paths['/api/inventory/search']").exists()
                 .jsonPath("$.paths['/api/inventory/{productId}']").exists()
                 .jsonPath("$.paths['/api/inventory/{productId}/restock']").exists()
                 .jsonPath("$.paths['/api/inventory/{productId}/adjust']").exists()

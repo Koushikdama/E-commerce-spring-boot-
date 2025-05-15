@@ -355,12 +355,14 @@ class InventoryEmulatorTest {
                 .jsonPath("$.vendorId").isEqualTo(vendorA)
                 .jsonPath("$.availableQuantity").isEqualTo(12)
                 .jsonPath("$.lowStock").isEqualTo(false);
-        asStoreOwner(vendorUserA).get().uri("/api/inventory?sort=availableQuantity,asc").exchange()
+        asStoreOwner(vendorUserA).post().uri("/api/inventory/search")
+                .bodyValue(Map.of("sort", List.of(Map.of("field", "availableQuantity", "direction", "ASC")))).exchange()
                 .expectStatus().isOk()
                 .expectBody()
                 .jsonPath("$.totalElements").isEqualTo(1)
                 .jsonPath("$.content[0].productId").isEqualTo(productId);
-        asStoreOwner(vendorUserB).get().uri("/api/inventory?vendorId={vendorId}", vendorA).exchange()
+        asStoreOwner(vendorUserB).post().uri("/api/inventory/search")
+                .bodyValue(Map.of("filters", Map.of("vendorId", vendorA))).exchange()
                 .expectStatus().isOk()
                 .expectBody().jsonPath("$.totalElements").isEqualTo(0);
         asStoreOwner(vendorUserB).patch().uri("/api/inventory/{productId}/threshold", productId)
@@ -373,7 +375,8 @@ class InventoryEmulatorTest {
         asInventoryReader().get().uri("/api/inventory/{productId}/movements", productId).exchange()
                 .expectStatus().isOk()
                 .expectBody().jsonPath("$.totalElements").isEqualTo(1);
-        asInventoryReader().get().uri("/api/inventory?vendorId={vendorId}", vendorA).exchange()
+        asInventoryReader().post().uri("/api/inventory/search")
+                .bodyValue(Map.of("filters", Map.of("vendorId", vendorA))).exchange()
                 .expectStatus().isOk()
                 .expectBody()
                 .jsonPath("$.totalElements").isEqualTo(1)
@@ -423,7 +426,8 @@ class InventoryEmulatorTest {
                 .expectBody()
                 .jsonPath("$.totalElements").isEqualTo(4)
                 .jsonPath("$.content[3].type").isEqualTo("INITIAL");
-        asInventoryReader().get().uri("/api/inventory?lowStockOnly=true&vendorId={vendorId}", vendorA).exchange()
+        asInventoryReader().post().uri("/api/inventory/search")
+                .bodyValue(Map.of("filters", Map.of("lowStockOnly", true, "vendorId", vendorA))).exchange()
                 .expectStatus().isOk()
                 .expectBody()
                 .jsonPath("$.totalElements").isEqualTo(1)

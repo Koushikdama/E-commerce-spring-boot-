@@ -1,6 +1,8 @@
 package com.shopmcp.inventory.validation;
 
+import com.shopmcp.inventory.dto.request.SortRequest;
 import com.shopmcp.inventory.web.SortQuery;
+import java.util.List;
 import java.util.Set;
 
 public final class InventorySort {
@@ -11,7 +13,7 @@ public final class InventorySort {
     private InventorySort() {
     }
 
-    public static SortQuery parse(String sort) {
-        return SortQuery.parse(sort, FIELDS, DEFAULT);
+    public static SortQuery of(List<SortRequest> sort) {
+        return SortQuery.of(sort, FIELDS, DEFAULT);
     }
 }

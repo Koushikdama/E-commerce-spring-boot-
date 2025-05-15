@@ -44,10 +44,12 @@ class InventoryControllerTest extends ControllerTestBase {
 
     @Test
     void missingGatewayUserIsUnauthorized() {
-        webTestClient.get().uri("/api/inventory").exchange()
+        webTestClient.post().uri("/api/inventory/search")
+                .bodyValue(Map.of()).exchange()
                 .expectStatus().isUnauthorized()
                 .expectBody().jsonPath("$.code").isEqualTo("UNAUTHORIZED");
-        webTestClient.get().uri("/api/inventory")
+        webTestClient.post().uri("/api/inventory/search")
+                .bodyValue(Map.of())
                 .header(InternalHeaders.USER_ID, " ")
                 .header(InternalHeaders.USER_PERMISSIONS, INVENTORY_READ)
                 .exchange()
@@ -81,8 +83,9 @@ class InventoryControllerTest extends ControllerTestBase {
         when(inventoryService.list(ALL_STORES, VENDOR_ID, true, InventorySort.DEFAULT, PageQuery.of(1, 10)))
                 .thenReturn(Mono.just(PageResponse.of(List.of(RESPONSE), PageQuery.of(1, 10), 1)));
 
-        asStaff().get()
-                .uri("/api/inventory?lowStockOnly=true&vendorId={vendorId}&page=1&size=10", VENDOR_ID)
+        asStaff().post().uri("/api/inventory/search")
+                .bodyValue(Map.of("page", 1, "size", 10,
+                        "filters", Map.of("lowStockOnly", true, "vendorId", VENDOR_ID)))
                 .exchange()
                 .expectStatus().isOk()
                 .expectBody()
@@ -98,7 +101,8 @@ class InventoryControllerTest extends ControllerTestBase {
         when(inventoryService.list(OWN_STORE, null, true, InventorySort.DEFAULT, PageQuery.of(0, 20)))
                 .thenReturn(Mono.just(PageResponse.of(List.of(RESPONSE), PageQuery.of(0, 20), 1)));
 
-        asOwner().get().uri("/api/inventory?lowStockOnly=true")
+        asOwner().post().uri("/api/inventory/search")
+                .bodyValue(Map.of("filters", Map.of("lowStockOnly", true)))
                 .exchange()
                 .expectStatus().isOk()
                 .expectBody()
@@ -106,11 +110,13 @@ class InventoryControllerTest extends ControllerTestBase {
                 .jsonPath("$.content[0].updatedAt").isEqualTo("2026-10-14T10:15:30.123Z")
                 .jsonPath("$.totalElements").isEqualTo(1);
 
-        asOwner().get().uri("/api/inventory?sort=price,desc")
+        asOwner().post().uri("/api/inventory/search")
+                .bodyValue(Map.of("sort", List.of(Map.of("field", "price", "direction", "DESC"))))
                 .exchange()
                 .expectStatus().isBadRequest()
                 .expectBody().jsonPath("$.code").isEqualTo("VALIDATION_FAILED");
-        asOwner().get().uri("/api/inventory?size=101")
+        asOwner().post().uri("/api/inventory/search")
+                .bodyValue(Map.of("size", 101))
                 .exchange()
                 .expectStatus().isBadRequest();
     }
@@ -129,7 +135,8 @@ class InventoryControllerTest extends ControllerTestBase {
 
     @Test
     void vendorIdFilterMustBeAUuid() {
-        asStaff().get().uri("/api/inventory?vendorId=acme")
+        asStaff().post().uri("/api/inventory/search")
+                .bodyValue(Map.of("filters", Map.of("vendorId", "acme")))
                 .exchange()
                 .expectStatus().isBadRequest()
                 .expectBody().jsonPath("$.code").isEqualTo("VALIDATION_FAILED");

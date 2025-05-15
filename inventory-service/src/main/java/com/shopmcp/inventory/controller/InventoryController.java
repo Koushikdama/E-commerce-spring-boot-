@@ -2,8 +2,10 @@ package com.shopmcp.inventory.controller;
 
 import com.shopmcp.inventory.config.OpenApiConfig;
 import com.shopmcp.inventory.dto.request.AdjustStockRequest;
+import com.shopmcp.inventory.dto.request.InventorySearchFilters;
 import com.shopmcp.inventory.dto.request.MovementFilter;
 import com.shopmcp.inventory.dto.request.RestockRequest;
+import com.shopmcp.inventory.dto.request.SearchRequest;
 import com.shopmcp.inventory.dto.request.UpdateThresholdRequest;
 import com.shopmcp.inventory.dto.response.InventoryResponse;
 import com.shopmcp.inventory.dto.response.PageResponse;
@@ -55,20 +57,19 @@ public class InventoryController {
         this.stockMovementService = stockMovementService;
     }
 
-    @GetMapping
-    @Operation(summary = "List inventory",
-            description = READ_RULE + " The vendorId filter applies only to inventory:read callers.")
-    public Mono<PageResponse<InventoryResponse>> list(
-            @RequestParam(defaultValue = "false") boolean lowStockOnly,
-            @RequestParam(required = false) @UUID String vendorId,
-            @RequestParam(required = false) Integer page,
-            @RequestParam(required = false) Integer size,
-            @RequestParam(required = false) String sort) {
+    @PostMapping("/search")
+    @Operation(summary = "Search inventory",
+            description = READ_RULE + " The vendorId filter applies only to inventory:read callers. Sorts by "
+                    + "updatedAt, createdAt or availableQuantity.")
+    public Mono<PageResponse<InventoryResponse>> search(
+            @Valid @RequestBody SearchRequest<InventorySearchFilters> request) {
         return Mono.defer(() -> {
-            PageQuery pageQuery = PageQuery.of(page, size);
-            SortQuery sortQuery = InventorySort.parse(sort);
+            InventorySearchFilters filters = request.filtersOr(InventorySearchFilters.NONE);
+            PageQuery page = request.pageQuery();
+            SortQuery sort = InventorySort.of(request.sort());
             return accessService.readScope()
-                    .flatMap(scope -> inventoryService.list(scope, vendorId, lowStockOnly, sortQuery, pageQuery));
+                    .flatMap(scope -> inventoryService.list(scope, filters.vendorId(),
+                            Boolean.TRUE.equals(filters.lowStockOnly()), sort, page));
         });
     }
 
