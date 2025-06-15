@@ -42,10 +42,8 @@ public class PaymentQueryRepository {
     }
 
     private Query filtered(PaymentSearchCriteria criteria) {
-        Query query = firestore.collection(PaymentDocuments.COLLECTION);
-        if (criteria.status() != null) {
-            query = query.whereEqualTo(PaymentDocuments.STATUS, criteria.status().name());
-        }
+        Query query = EnumQueries.whereAny(firestore.collection(PaymentDocuments.COLLECTION),
+                PaymentDocuments.STATUS, criteria.status());
         if (criteria.orderId() != null) {
             query = query.whereEqualTo(PaymentDocuments.ORDER_ID, criteria.orderId());
         }

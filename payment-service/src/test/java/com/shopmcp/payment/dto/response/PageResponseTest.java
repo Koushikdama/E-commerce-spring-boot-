@@ -3,6 +3,8 @@ package com.shopmcp.payment.dto.response;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.shopmcp.payment.dto.request.SortDirection;
+import com.shopmcp.payment.dto.request.SortRequest;
 import com.shopmcp.payment.exception.ValidationException;
 import com.shopmcp.payment.web.PageQuery;
 import com.shopmcp.payment.web.SortQuery;
@@ -41,9 +43,14 @@ class PageResponseTest {
     void sortQueryAllowsOnlyListedFields() {
         SortQuery fallback = new SortQuery("createdAt", true);
 
-        assertThat(SortQuery.parse(null, Set.of("createdAt"), fallback)).isEqualTo(fallback);
-        assertThat(SortQuery.parse("price,asc", Set.of("price"), fallback)).isEqualTo(new SortQuery("price", false));
-        assertThatThrownBy(() -> SortQuery.parse("password,desc", Set.of("price"), fallback))
+        assertThat(SortQuery.of(List.of(), Set.of("createdAt"), fallback)).isEqualTo(fallback);
+        assertThat(SortQuery.of(sort("price", SortDirection.ASC), Set.of("price"), fallback))
+                .isEqualTo(new SortQuery("price", false));
+        assertThatThrownBy(() -> SortQuery.of(sort("password", SortDirection.DESC), Set.of("price"), fallback))
                 .isInstanceOf(ValidationException.class);
+    }
+
+    private static List<SortRequest> sort(String field, SortDirection direction) {
+        return List.of(new SortRequest(field, direction));
     }
 }

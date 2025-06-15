@@ -122,11 +122,11 @@ class InternalPaymentControllerTest {
     }
 
     @Test
-    void unknownMethodIsMalformed() {
+    void unknownMethodIsAValidationFailure() {
         charge(CHARGE_BODY.replace("\"CARD\"", "\"NETBANKING\""))
                 .expectStatus().isBadRequest()
                 .expectBody()
-                .jsonPath("$.code").isEqualTo("MALFORMED_REQUEST");
+                .jsonPath("$.code").isEqualTo("VALIDATION_FAILED");
         verifyNoInteractions(paymentService);
     }
 

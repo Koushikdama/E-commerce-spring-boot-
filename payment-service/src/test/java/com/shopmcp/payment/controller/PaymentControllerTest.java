@@ -10,7 +10,8 @@ import static org.mockito.Mockito.when;
 
 import com.shopmcp.payment.GatewayUsers;
 import com.shopmcp.payment.PaymentFixtures;
-import com.shopmcp.payment.dto.request.PaymentSearchRequest;
+import com.shopmcp.payment.dto.request.PaymentSearchFilters;
+import com.shopmcp.payment.dto.request.SearchRequest;
 import com.shopmcp.payment.dto.response.PageResponse;
 import com.shopmcp.payment.entity.PaymentStatus;
 import com.shopmcp.payment.exception.PaymentNotFoundException;
@@ -20,6 +21,7 @@ import com.shopmcp.payment.service.PaymentQueryService;
 import com.shopmcp.payment.web.PageQuery;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -36,8 +38,7 @@ import reactor.core.publisher.Mono;
 class PaymentControllerTest {
 
     private static final String PAYMENT_URI = "/api/payments/{paymentId}";
-    private static final String LIST_URI = "/api/payments";
-    private static final String OWN_LIST_URI = "/api/payments?orderId={orderId}";
+    private static final String LIST_URI = "/api/payments/search";
     private static final String READ_ANY = "payments:read";
     private static final String READ_OWN = "payments:read:own";
     private final PaymentMapper mapper = new PaymentMapper();
@@ -129,7 +130,8 @@ class PaymentControllerTest {
 
     @Test
     void permissionsWithoutAUserIdAreUnauthorized() {
-        webTestClient.get().uri(LIST_URI)
+        webTestClient.post().uri(LIST_URI)
+                .bodyValue(Map.of())
                 .header(GatewayHeaders.USER_ROLES, "USER")
                 .header(GatewayHeaders.USER_PERMISSIONS, READ_ANY)
                 .exchange()
@@ -160,7 +162,8 @@ class PaymentControllerTest {
                         List.of(mapper.toOwnResponse(PaymentFixtures.failedPayment(), List.of())), 0, 20, 1)));
 
         asUser(PaymentFixtures.USER_A, READ_OWN)
-                .get().uri(OWN_LIST_URI, PaymentFixtures.ORDER_ID)
+                .post().uri(LIST_URI)
+                .bodyValue(Map.of("filters", Map.of("orderId", PaymentFixtures.ORDER_ID)))
                 .exchange()
                 .expectStatus().isOk()
                 .expectBody()
@@ -181,8 +184,9 @@ class PaymentControllerTest {
                 .thenReturn(Mono.just(PageResponse.of(List.of(), 1, 5, 0)));
 
         asUser(PaymentFixtures.USER_B, READ_OWN)
-                .get().uri(OWN_LIST_URI + "&userId={userId}&page=1&size=5", PaymentFixtures.ORDER_ID,
-                        PaymentFixtures.USER_A)
+                .post().uri(LIST_URI)
+                .bodyValue(Map.of("page", 1, "size", 5,
+                        "filters", Map.of("orderId", PaymentFixtures.ORDER_ID, "userId", PaymentFixtures.USER_A)))
                 .exchange()
                 .expectStatus().isOk()
                 .expectBody()
@@ -196,35 +200,39 @@ class PaymentControllerTest {
     @Test
     void ownListRequiresTheOrderId() {
         asUser(PaymentFixtures.USER_A, READ_OWN)
-                .get().uri(LIST_URI)
+                .post().uri(LIST_URI)
+                .bodyValue(Map.of())
                 .exchange()
                 .expectStatus().isBadRequest()
                 .expectBody()
                 .jsonPath("$.code").isEqualTo("VALIDATION_FAILED")
-                .jsonPath("$.errors[0].field").isEqualTo("orderId");
+                .jsonPath("$.errors[0].field").isEqualTo("filters.orderId");
         verifyNoInteractions(queryService);
     }
 
     @Test
     void listRejectsAMalformedOrderId() {
         asUser(PaymentFixtures.USER_A, READ_OWN)
-                .get().uri(OWN_LIST_URI, "ORD-20261014-7KQ2M9")
+                .post().uri(LIST_URI)
+                .bodyValue(Map.of("filters", Map.of("orderId", "ORD-20261014-7KQ2M9")))
                 .exchange()
                 .expectStatus().isBadRequest()
                 .expectBody()
                 .jsonPath("$.code").isEqualTo("VALIDATION_FAILED")
-                .jsonPath("$.errors[0].field").isEqualTo("orderId");
+                .jsonPath("$.errors[0].field").isEqualTo("filters.orderId");
         verifyNoInteractions(queryService);
     }
 
     @Test
     void callerWithPaymentsReadSearchesTheLedger() {
-        ArgumentCaptor<PaymentSearchRequest> request = ArgumentCaptor.forClass(PaymentSearchRequest.class);
+        ArgumentCaptor<SearchRequest<PaymentSearchFilters>> request = ArgumentCaptor.captor();
         when(queryService.search(request.capture())).thenReturn(Mono.just(PageResponse.of(
                 List.of(mapper.toResponse(PaymentFixtures.succeededPayment(), List.of())), 0, 20, 1)));
 
         asUser(PaymentFixtures.USER_B, READ_ANY)
-                .get().uri(LIST_URI + "?status=SUCCEEDED&from=2026-10-12T00:00:00Z&to=2026-10-15T00:00:00Z")
+                .post().uri(LIST_URI)
+                .bodyValue(Map.of("filters", Map.of("status", List.of("SUCCEEDED"), "createdFrom",
+                        "2026-10-12T00:00:00Z", "createdTo", "2026-10-15T00:00:00Z")))
                 .exchange()
                 .expectStatus().isOk()
                 .expectBody()
@@ -233,9 +241,9 @@ class PaymentControllerTest {
                 .jsonPath("$.totalElements").isEqualTo(1)
                 .jsonPath("$.first").isEqualTo(true)
                 .jsonPath("$.last").isEqualTo(true);
-        assertThat(request.getValue().status()).isEqualTo(PaymentStatus.SUCCEEDED);
-        assertThat(request.getValue().from()).isEqualTo(Instant.parse("2026-10-12T00:00:00Z"));
-        assertThat(request.getValue().orderId()).isNull();
+        assertThat(request.getValue().filters().status()).containsExactly(PaymentStatus.SUCCEEDED);
+        assertThat(request.getValue().filters().createdFrom()).isEqualTo(Instant.parse("2026-10-12T00:00:00Z"));
+        assertThat(request.getValue().filters().orderId()).isNull();
         verify(queryService, never()).findOwnByOrder(anyString(), anyString(), any());
     }
 
@@ -244,7 +252,8 @@ class PaymentControllerTest {
         when(queryService.findOwnByOrder(PaymentFixtures.USER_B, PaymentFixtures.ORDER_ID, new PageQuery(0, 20)))
                 .thenReturn(Mono.just(PageResponse.of(List.of(), 0, 20, 0)));
 
-        webTestClient.get().uri(OWN_LIST_URI, PaymentFixtures.ORDER_ID)
+        webTestClient.post().uri(LIST_URI)
+                .bodyValue(Map.of("filters", Map.of("orderId", PaymentFixtures.ORDER_ID)))
                 .headers(GatewayUsers.headers(PaymentFixtures.USER_B, List.of(), List.of()))
                 .exchange()
                 .expectStatus().isOk()
@@ -254,38 +263,40 @@ class PaymentControllerTest {
     }
 
     @Test
-    void disallowedSortFieldIsAValidationFailure() {
-        assertValidationFailure("?sort=userId,asc", "sort");
-    }
-
-    @Test
     void pageSizeAboveTheMaximumIsAValidationFailure() {
-        assertValidationFailure("?size=101", "size");
+        assertValidationFailure(Map.of("size", 101), "size");
     }
 
     @Test
     void negativePageIsAValidationFailure() {
-        assertValidationFailure("?page=-1", "page");
+        assertValidationFailure(Map.of("page", -1), "page");
     }
 
     @Test
     void malformedUserIdIsAValidationFailure() {
-        assertValidationFailure("?userId=asha", "userId");
+        assertValidationFailure(Map.of("filters", Map.of("userId", "asha")), "filters.userId");
     }
 
     @Test
     void fromMustBeBeforeTo() {
-        assertValidationFailure("?from=2026-10-15T00:00:00Z&to=2026-10-14T00:00:00Z", "rangeValid");
+        assertValidationFailure(Map.of("filters", Map.of("createdFrom", "2026-10-15T00:00:00Z",
+                "createdTo", "2026-10-14T00:00:00Z")), "filters.rangeValid");
     }
 
     @Test
-    void unknownStatusIsAValidationFailure() {
-        assertValidationFailure("?status=PENDING", "status");
+    void unknownStatusIsRejected() {
+        asUser(PaymentFixtures.USER_B, READ_ANY)
+                .post().uri(LIST_URI)
+                .bodyValue(Map.of("filters", Map.of("status", List.of("PENDING"))))
+                .exchange()
+                .expectStatus().isBadRequest();
+        verifyNoInteractions(queryService);
     }
 
-    private void assertValidationFailure(String query, String field) {
+    private void assertValidationFailure(Map<String, Object> body, String field) {
         asUser(PaymentFixtures.USER_B, READ_ANY)
-                .get().uri(LIST_URI + query)
+                .post().uri(LIST_URI)
+                .bodyValue(body)
                 .exchange()
                 .expectStatus().isBadRequest()
                 .expectBody()

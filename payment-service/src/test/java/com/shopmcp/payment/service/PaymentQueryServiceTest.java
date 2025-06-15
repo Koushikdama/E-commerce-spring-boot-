@@ -10,9 +10,13 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.shopmcp.payment.PaymentFixtures;
-import com.shopmcp.payment.dto.request.PaymentSearchRequest;
+import com.shopmcp.payment.dto.request.PaymentSearchFilters;
+import com.shopmcp.payment.dto.request.SearchRequest;
+import com.shopmcp.payment.dto.request.SortDirection;
+import com.shopmcp.payment.dto.request.SortRequest;
 import com.shopmcp.payment.entity.PaymentStatus;
 import com.shopmcp.payment.exception.PaymentNotFoundException;
+import com.shopmcp.payment.exception.ValidationException;
 import com.shopmcp.payment.mapper.PaymentMapper;
 import com.shopmcp.payment.repository.PaymentQueryRepository;
 import com.shopmcp.payment.repository.PaymentRepository;
@@ -169,8 +173,9 @@ class PaymentQueryServiceTest {
 
     @Test
     void searchBuildsCriteriaSortAndPage() {
-        PaymentSearchRequest request = new PaymentSearchRequest(PaymentStatus.SUCCEEDED, null,
-                PaymentFixtures.USER_A, null, null, 1, 2, "amount,asc");
+        SearchRequest<PaymentSearchFilters> request = new SearchRequest<>(1, 2,
+                List.of(new SortRequest("amount", SortDirection.ASC)), new PaymentSearchFilters(
+                        List.of(PaymentStatus.SUCCEEDED), null, PaymentFixtures.USER_A, null, null));
         ArgumentCaptor<PaymentSearchCriteria> criteria = ArgumentCaptor.forClass(PaymentSearchCriteria.class);
         when(queryRepository.search(criteria.capture(), eq(new SortQuery("amount", false)),
                 eq(new PageQuery(1, 2)))).thenReturn(Flux.just(PaymentFixtures.succeededPayment()));
@@ -189,7 +194,16 @@ class PaymentQueryServiceTest {
                     });
                 })
                 .verifyComplete();
-        assertThat(criteria.getValue().status()).isEqualTo(PaymentStatus.SUCCEEDED);
+        assertThat(criteria.getValue().status()).containsExactly(PaymentStatus.SUCCEEDED);
         assertThat(criteria.getValue().userId()).isEqualTo(PaymentFixtures.USER_A);
+    }
+
+    @Test
+    void searchRejectsAnUnknownSortField() {
+        StepVerifier.create(service.search(new SearchRequest<>(null, null,
+                        List.of(new SortRequest("userId", SortDirection.ASC)), null)))
+                .expectError(ValidationException.class)
+                .verify();
+        verifyNoInteractions(queryRepository);
     }
 }

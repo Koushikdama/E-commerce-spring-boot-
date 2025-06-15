@@ -124,12 +124,12 @@ class PaymentFirestoreIntegrationTest {
                 .jsonPath("$.id").isEqualTo(paymentId)
                 .jsonPath("$.userId").isEqualTo(USER_A);
 
-        get("/api/payments?orderId=" + orderId, USER_B_CALLER).expectStatus().isOk()
+        search(Map.of("filters", Map.of("orderId", orderId)), USER_B_CALLER).expectStatus().isOk()
                 .expectBody()
                 .jsonPath("$.content").isEmpty()
                 .jsonPath("$.totalElements").isEqualTo(0);
 
-        get("/api/payments?orderId=" + orderId, USER_A_CALLER).expectStatus().isOk()
+        search(Map.of("filters", Map.of("orderId", orderId)), USER_A_CALLER).expectStatus().isOk()
                 .expectBody()
                 .jsonPath("$.content.length()").isEqualTo(1)
                 .jsonPath("$.content[0].id").isEqualTo(paymentId)
@@ -289,7 +289,8 @@ class PaymentFirestoreIntegrationTest {
         chargeId(Ids.newId(), userId, "200.00", "\"cardToken\":\"tok_visa\"");
         Instant after = Instant.now().plus(1, ChronoUnit.MINUTES);
 
-        get("/api/payments?userId=" + userId + "&sort=amount,desc", SUPPORT_CALLER).expectStatus().isOk()
+        search(Map.of("sort", List.of(Map.of("field", "amount", "direction", "DESC")),
+                "filters", Map.of("userId", userId)), SUPPORT_CALLER).expectStatus().isOk()
                 .expectBody()
                 .jsonPath("$.totalElements").isEqualTo(3)
                 .jsonPath("$.content[0].amount").isEqualTo(300.0)
@@ -297,24 +298,29 @@ class PaymentFirestoreIntegrationTest {
                 .jsonPath("$.content[2].amount").isEqualTo(100.0)
                 .jsonPath("$.content[0].userId").isEqualTo(userId);
 
-        get("/api/payments?userId=" + userId + "&status=FAILED", SUPPORT_CALLER).expectStatus().isOk()
+        search(Map.of("filters", Map.of("userId", userId,
+                "status", List.of("FAILED"))), SUPPORT_CALLER).expectStatus().isOk()
                 .expectBody()
                 .jsonPath("$.totalElements").isEqualTo(1)
                 .jsonPath("$.content[0].failureCode").isEqualTo("CARD_DECLINED");
 
-        get("/api/payments?userId=" + userId + "&from=" + before + "&to=" + after
-                + "&sort=amount,asc&size=2&page=1", SUPPORT_CALLER).expectStatus().isOk()
+        search(Map.of("page", 1, "size", 2, "sort", List.of(Map.of("field", "amount", "direction", "ASC")),
+                "filters", Map.of("userId", userId, "createdFrom", before,
+                        "createdTo", after)), SUPPORT_CALLER).expectStatus().isOk()
                 .expectBody()
                 .jsonPath("$.totalElements").isEqualTo(3)
                 .jsonPath("$.totalPages").isEqualTo(2)
                 .jsonPath("$.content.length()").isEqualTo(1)
                 .jsonPath("$.content[0].amount").isEqualTo(300.0);
 
-        get("/api/payments?userId=" + userId + "&to=" + before, SUPPORT_CALLER).expectStatus().isOk()
+        search(Map.of("filters", Map.of("userId", userId, "status", List.of("FAILED", "SUCCEEDED"))), SUPPORT_CALLER)
+                .expectStatus().isOk().expectBody().jsonPath("$.totalElements").isEqualTo(3);
+
+        search(Map.of("filters", Map.of("userId", userId, "createdTo", before)), SUPPORT_CALLER).expectStatus().isOk()
                 .expectBody().jsonPath("$.totalElements").isEqualTo(0);
 
-        get("/api/payments?userId=" + userId, USER_A_CALLER).expectStatus().isBadRequest()
-                .expectBody().jsonPath("$.errors[0].field").isEqualTo("orderId");
+        search(Map.of("filters", Map.of("userId", userId)), USER_A_CALLER).expectStatus().isBadRequest()
+                .expectBody().jsonPath("$.errors[0].field").isEqualTo("filters.orderId");
     }
 
     private String chargeId(String orderId, String userId, String amount, String instrument) {
@@ -336,6 +342,13 @@ class PaymentFirestoreIntegrationTest {
         return webTestClient.post().uri("/internal/payments/{paymentId}/refunds", paymentId)
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(body)
+                .exchange();
+    }
+
+    private WebTestClient.ResponseSpec search(Map<String, Object> body, Caller caller) {
+        return webTestClient.post().uri("/api/payments/search")
+                .bodyValue(body)
+                .headers(GatewayUsers.headers(caller.userId(), caller.roles(), caller.permissions()))
                 .exchange();
     }
 

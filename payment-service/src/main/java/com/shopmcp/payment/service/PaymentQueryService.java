@@ -1,6 +1,7 @@
 package com.shopmcp.payment.service;
 
-import com.shopmcp.payment.dto.request.PaymentSearchRequest;
+import com.shopmcp.payment.dto.request.PaymentSearchFilters;
+import com.shopmcp.payment.dto.request.SearchRequest;
 import com.shopmcp.payment.dto.response.PageResponse;
 import com.shopmcp.payment.dto.response.PaymentResponse;
 import com.shopmcp.payment.entity.Payment;
@@ -64,12 +65,13 @@ public class PaymentQueryService {
                 .map(found -> mapper.toResponse(found.getT1(), found.getT2()));
     }
 
-    public Mono<PageResponse<PaymentResponse>> search(PaymentSearchRequest request) {
+    public Mono<PageResponse<PaymentResponse>> search(SearchRequest<PaymentSearchFilters> request) {
         return Mono.defer(() -> {
-            PageQuery pageQuery = PageQuery.of(request.page(), request.size());
-            SortQuery sort = SortQuery.parse(request.sort(), SORT_FIELDS, DEFAULT_SORT);
-            PaymentSearchCriteria criteria = new PaymentSearchCriteria(request.status(), request.orderId(),
-                    request.userId(), request.from(), request.to());
+            PageQuery pageQuery = request.pageQuery();
+            PaymentSearchFilters filters = request.filtersOr(PaymentSearchFilters.NONE);
+            SortQuery sort = SortQuery.of(request.sort(), SORT_FIELDS, DEFAULT_SORT);
+            PaymentSearchCriteria criteria = new PaymentSearchCriteria(filters.status(), filters.orderId(),
+                    filters.userId(), filters.createdFrom(), filters.createdTo());
             return Mono.zip(queryRepository.search(criteria, sort, pageQuery).collectList(),
                             queryRepository.count(criteria))
                     .flatMap(pageAndTotal -> refundsByPayment(pageAndTotal.getT1())
