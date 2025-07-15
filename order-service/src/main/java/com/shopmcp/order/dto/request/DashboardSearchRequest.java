@@ -1,21 +1,22 @@
 package com.shopmcp.order.dto.request;
 
-import com.shopmcp.order.validation.RequestPatterns;
+import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
-import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
-import java.time.Instant;
+import java.util.List;
 
 public record DashboardSearchRequest(
         @NotNull DashboardSearchType type,
-        @Size(max = 100) String q,
-        String status,
-        @Size(max = 40) String role,
-        @Pattern(regexp = RequestPatterns.UUID, message = RequestPatterns.UUID_MESSAGE) String userId,
-        @Pattern(regexp = RequestPatterns.UUID, message = RequestPatterns.UUID_MESSAGE) String vendorId,
-        Instant from,
-        Instant to,
-        Integer page,
-        Integer size,
-        String sort) {
+        @Min(0) @Schema(example = "0") Integer page,
+        @Min(1) @Max(100) @Schema(example = "20") Integer size,
+        @Size(max = 1, message = "only one sort field is supported") List<@Valid @NotNull SortRequest> sort,
+        @Valid DashboardSearchFilters filters) {
+
+    public DashboardSearchRequest {
+        sort = sort == null ? List.of() : sort;
+        filters = filters == null ? DashboardSearchFilters.NONE : filters;
+    }
 }

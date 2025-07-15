@@ -34,7 +34,7 @@ import reactor.core.publisher.Mono;
 public class FulfilmentService {
 
     private static final String DELIVERED_REASON = "Order delivered";
-    private static final String VENDOR_ID = "vendorId";
+    private static final String VENDOR_ID = "filters.vendorId";
     private static final String READ_ALL_REQUIRED = "filter requires the " + Permission.ORDERS_READ.value()
             + " permission";
 

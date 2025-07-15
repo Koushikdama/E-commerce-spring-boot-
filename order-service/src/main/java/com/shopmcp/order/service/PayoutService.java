@@ -82,8 +82,8 @@ public class PayoutService {
                         .map(balances -> PageResponse.of(balances, page, parts.getT2())));
     }
 
-    public Mono<PageResponse<EarningResponse>> earnings(CurrentUser caller, String vendorId, EarningStatus status,
-                                                        PageQuery page) {
+    public Mono<PageResponse<EarningResponse>> earnings(CurrentUser caller, String vendorId,
+                                                        List<EarningStatus> status, PageQuery page) {
         return visibleVendor(caller, vendorId).flatMap(vendor -> Mono.zip(
                         repository.findEarnings(vendor.orElse(null), status, page).map(mapper::toResponse)
                                 .collectList(),
@@ -146,7 +146,7 @@ public class PayoutService {
             return Mono.just(Optional.ofNullable(vendorId));
         }
         if (vendorId != null) {
-            return Mono.error(new ValidationException("vendorId", "filter requires the "
+            return Mono.error(new ValidationException("filters.vendorId", "filter requires the "
                     + Permission.PAYOUTS_READ.value() + " permission", vendorId));
         }
         return storeContextService.requireOwnStoreId(caller.userId()).map(Optional::of);

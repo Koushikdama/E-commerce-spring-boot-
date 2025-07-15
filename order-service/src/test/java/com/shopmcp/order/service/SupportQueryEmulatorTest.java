@@ -31,6 +31,7 @@ import com.shopmcp.order.support.EmulatorFirestore;
 import com.shopmcp.order.support.TestData;
 import com.shopmcp.order.util.Ids;
 import com.shopmcp.order.web.PageQuery;
+import java.util.List;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -102,16 +103,17 @@ class SupportQueryEmulatorTest {
         StepVerifier.create(service.get(other, id)).expectError(SupportQueryNotFoundException.class).verify();
         StepVerifier.create(service.reply(other, id, "hello")).expectError(SupportQueryNotFoundException.class)
                 .verify();
-        StepVerifier.create(service.list(other, customer.userId(), null, null, PageQuery.of(0, 20)))
+        StepVerifier.create(service.list(other, customer.userId(), List.of(), List.of(), PageQuery.of(0, 20)))
                 .expectError(ValidationException.class).verify();
-        assertThat(service.list(other, null, null, null, PageQuery.of(0, 20)).block().totalElements()).isZero();
-        assertThat(service.list(customer, null, null, null, PageQuery.of(0, 20)).block().content())
+        assertThat(service.list(other, null, List.of(), List.of(), PageQuery.of(0, 20)).block()
+                .totalElements()).isZero();
+        assertThat(service.list(customer, null, List.of(), List.of(), PageQuery.of(0, 20)).block().content())
                 .singleElement().satisfies(query -> {
                     assertThat(query.userEmail()).isNull();
                     assertThat(query.messages()).isNull();
                 });
-        assertThat(service.list(staff, customer.userId(), SupportQueryType.QUERY, SupportQueryStatus.OPEN,
-                PageQuery.of(0, 20)).block().content()).singleElement()
+        assertThat(service.list(staff, customer.userId(), List.of(SupportQueryType.QUERY),
+                List.of(SupportQueryStatus.OPEN), PageQuery.of(0, 20)).block().content()).singleElement()
                 .satisfies(query -> assertThat(query.userId()).isEqualTo(customer.userId()));
     }
 

@@ -3,11 +3,12 @@ package com.shopmcp.order.controller;
 import com.shopmcp.order.config.OpenApiConfig;
 import com.shopmcp.order.dto.request.CancelOrderRequest;
 import com.shopmcp.order.dto.request.CheckoutRequest;
+import com.shopmcp.order.dto.request.OrderSearchFilters;
 import com.shopmcp.order.dto.request.PayOrderRequest;
+import com.shopmcp.order.dto.request.SearchRequest;
 import com.shopmcp.order.dto.response.OrderResponse;
 import com.shopmcp.order.dto.response.OrderSummaryResponse;
 import com.shopmcp.order.dto.response.PageResponse;
-import com.shopmcp.order.entity.OrderStatus;
 import com.shopmcp.order.security.CurrentUserResolver;
 import com.shopmcp.order.service.CheckoutService;
 import com.shopmcp.order.service.FulfilmentService;
@@ -21,7 +22,6 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
-import java.time.Instant;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -29,7 +29,6 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import reactor.core.publisher.Mono;
 
@@ -39,12 +38,8 @@ import reactor.core.publisher.Mono;
 @SecurityRequirement(name = OpenApiConfig.BEARER_AUTH)
 public class OrderController {
 
-    private static final String STATUS = "status";
     private static final String ORDER_ID = "orderId";
-    private static final String USER_ID = "userId";
-    private static final String VENDOR_ID = "vendorId";
-    private static final String FROM = "from";
-    private static final String TO = "to";
+    private static final String CREATED_TO = "filters.createdTo";
 
     private final CurrentUserResolver currentUserResolver;
     private final CheckoutService checkoutService;
@@ -90,30 +85,20 @@ public class OrderController {
                 .map(IdempotentResponses::toResponseEntity);
     }
 
-    @GetMapping
-    @Operation(summary = "List orders",
+    @PostMapping("/search")
+    @Operation(summary = "Search orders",
             description = "With orders:read, searches all orders by status, user, vendor and creation time; "
-                    + "otherwise pages through the caller's own orders.")
-    public Mono<PageResponse<OrderSummaryResponse>> listOrders(
-            @RequestParam(required = false) String status,
-            @RequestParam(required = false) String userId,
-            @RequestParam(required = false) String vendorId,
-            @RequestParam(required = false) String from,
-            @RequestParam(required = false) String to,
-            @RequestParam(required = false) Integer page,
-            @RequestParam(required = false) Integer size,
-            @RequestParam(required = false) String sort) {
-        OrderStatus orderStatus = QueryParams.enumValue(status, OrderStatus.class, STATUS);
-        String userFilter = QueryParams.optionalUuid(userId, USER_ID);
-        String vendorFilter = QueryParams.optionalUuid(vendorId, VENDOR_ID);
-        Instant fromInstant = QueryParams.instant(from, FROM);
-        Instant toInstant = QueryParams.instant(to, TO);
-        QueryParams.requireOrdered(fromInstant, toInstant, TO);
-        OrderFilter filter = new OrderFilter(orderStatus, userFilter, vendorFilter, fromInstant, toInstant);
-        PageQuery pageQuery = PageQuery.of(page, size);
-        SortQuery sortQuery = SortQuery.parse(sort, OrderQueryService.SORT_FIELDS, OrderQueryService.DEFAULT_SORT);
+                    + "otherwise the caller's own orders by status. Sorts by createdAt or totalAmount.")
+    public Mono<PageResponse<OrderSummaryResponse>> search(
+            @Valid @RequestBody SearchRequest<OrderSearchFilters> request) {
+        OrderSearchFilters filters = request.filtersOr(OrderSearchFilters.NONE);
+        QueryParams.requireOrdered(filters.createdFrom(), filters.createdTo(), CREATED_TO);
+        OrderFilter filter = new OrderFilter(filters.status(), filters.userId(), filters.vendorId(),
+                filters.createdFrom(), filters.createdTo());
+        PageQuery page = request.pageQuery();
+        SortQuery sort = SortQuery.of(request.sort(), OrderQueryService.SORT_FIELDS, OrderQueryService.DEFAULT_SORT);
         return currentUserResolver.currentUser()
-                .flatMap(user -> queryService.list(user, filter, pageQuery, sortQuery));
+                .flatMap(user -> queryService.list(user, filter, page, sort));
     }
 
     @GetMapping("/{orderId}")

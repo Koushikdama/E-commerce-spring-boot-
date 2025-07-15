@@ -15,6 +15,7 @@ import com.shopmcp.order.util.Ids;
 import com.shopmcp.order.web.PageQuery;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -103,9 +104,14 @@ class FulfilmentRepositoryEmulatorTest {
                         .map(Fulfilment::orderId).collectList())
                 .assertNext(ids -> assertThat(ids).containsExactly(shipped.getId(), newer.getId(), older.getId()))
                 .verifyComplete();
-        StepVerifier.create(fulfilments.search(new FulfilmentSearchCriteria(vendorId, null, FulfilmentStatus.PENDING,
-                        base, to), FIRST_PAGE).map(Fulfilment::orderId).collectList())
+        StepVerifier.create(fulfilments.search(new FulfilmentSearchCriteria(vendorId, null,
+                        List.of(FulfilmentStatus.PENDING), base, to), FIRST_PAGE)
+                        .map(Fulfilment::orderId).collectList())
                 .assertNext(ids -> assertThat(ids).containsExactly(newer.getId(), older.getId()))
+                .verifyComplete();
+        StepVerifier.create(fulfilments.countMatching(new FulfilmentSearchCriteria(vendorId, null,
+                        List.of(FulfilmentStatus.PENDING, FulfilmentStatus.SHIPPED), base, to)))
+                .expectNext(3L)
                 .verifyComplete();
         StepVerifier.create(fulfilments.search(new FulfilmentSearchCriteria(null, older.getId(), null, null, null),
                         FIRST_PAGE).map(Fulfilment::vendorId).collectList())
@@ -116,7 +122,7 @@ class FulfilmentRepositoryEmulatorTest {
                 .assertNext(ids -> assertThat(ids).containsExactly(older.getId()))
                 .verifyComplete();
         StepVerifier.create(fulfilments.countMatching(new FulfilmentSearchCriteria(vendorId, null,
-                        FulfilmentStatus.SHIPPED, null, null)))
+                        List.of(FulfilmentStatus.SHIPPED), null, null)))
                 .expectNext(1L)
                 .verifyComplete();
         StepVerifier.create(fulfilments.countMatching(new FulfilmentSearchCriteria(otherVendor, null, null, base, to)))
@@ -134,16 +140,16 @@ class FulfilmentRepositoryEmulatorTest {
         insertAll(first, second, late);
         Instant to = base.plus(Duration.ofDays(1));
 
-        StepVerifier.create(fulfilments.totals(new FulfilmentSearchCriteria(vendorId, null, FulfilmentStatus.PENDING,
-                        base, to)))
+        StepVerifier.create(fulfilments.totals(new FulfilmentSearchCriteria(vendorId, null,
+                        List.of(FulfilmentStatus.PENDING), base, to)))
                 .assertNext(totals -> {
                     assertThat(totals.orderLines()).isEqualTo(2);
                     assertThat(totals.units()).isEqualTo(2);
                     assertThat(totals.amount()).isEqualByComparingTo("2598.00");
                 })
                 .verifyComplete();
-        StepVerifier.create(fulfilments.totals(new FulfilmentSearchCriteria(vendorId, null, FulfilmentStatus.SHIPPED,
-                        base, to)))
+        StepVerifier.create(fulfilments.totals(new FulfilmentSearchCriteria(vendorId, null,
+                        List.of(FulfilmentStatus.SHIPPED), base, to)))
                 .assertNext(totals -> assertThat(totals.amount()).isEqualByComparingTo("0.00"))
                 .verifyComplete();
     }

@@ -55,11 +55,11 @@ public class SupportQueryService {
                 .map(mapper::toResponse);
     }
 
-    public Mono<PageResponse<SupportQueryResponse>> list(CurrentUser caller, String userId, SupportQueryType type,
-                                                         SupportQueryStatus status, PageQuery page) {
+    public Mono<PageResponse<SupportQueryResponse>> list(CurrentUser caller, String userId, List<SupportQueryType> type,
+                                                         List<SupportQueryStatus> status, PageQuery page) {
         boolean staff = isStaff(caller);
         if (!staff && userId != null) {
-            return Mono.error(new ValidationException("userId", "filter requires the "
+            return Mono.error(new ValidationException("filters.userId", "filter requires the "
                     + Permission.SUPPORT_MANAGE.value() + " permission", userId));
         }
         SupportSearchCriteria criteria = new SupportSearchCriteria(staff ? userId : caller.userId(), type, status);

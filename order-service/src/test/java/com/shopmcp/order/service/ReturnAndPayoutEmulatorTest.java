@@ -195,14 +195,15 @@ class ReturnAndPayoutEmulatorTest {
                 Set.of("orders:manage"));
         StepVerifier.create(returns.accept(customerWhoIsAdmin, id, ACCEPT))
                 .expectError(OwnReturnDecisionException.class).verify();
-        StepVerifier.create(returns.list(customer, ReturnScope.ALL, null, null, PageQuery.of(0, 20)))
+        StepVerifier.create(returns.list(customer, ReturnScope.ALL, null, List.of(), PageQuery.of(0, 20)))
                 .expectErrorSatisfies(error -> assertThat(((ShopException) error).getCode()).isEqualTo("FORBIDDEN"))
                 .verify();
         assertThat(returns.get(ownerA, id).block().userId()).isNull();
         assertThat(returns.get(admin, id).block().userId()).isEqualTo(customerId);
-        assertThat(returns.list(ownerA, ReturnScope.MY_STORE, null, ReturnStatus.REQUESTED, PageQuery.of(0, 20))
+        assertThat(returns.list(ownerA, ReturnScope.MY_STORE, null, List.of(ReturnStatus.REQUESTED),
+                        PageQuery.of(0, 20))
                 .block().totalElements()).isEqualTo(1);
-        assertThat(returns.list(ownerB, ReturnScope.MY_STORE, null, null, PageQuery.of(0, 20))
+        assertThat(returns.list(ownerB, ReturnScope.MY_STORE, null, List.of(), PageQuery.of(0, 20))
                 .block().totalElements()).isZero();
         assertThat(returns.accept(admin, id, ACCEPT).block().status()).isEqualTo(ReturnStatus.COMPLETED);
         verify(paymentClient).refund(anyString(), any());
@@ -293,8 +294,9 @@ class ReturnAndPayoutEmulatorTest {
         StepVerifier.create(payoutService.get(ownerB, payoutId)).expectError(PayoutNotFoundException.class).verify();
         StepVerifier.create(payoutService.payouts(ownerA, storeB, PageQuery.of(0, 20)))
                 .expectError(ValidationException.class).verify();
-        assertThat(payoutService.earnings(ownerA, null, EarningStatus.PAID, PageQuery.of(0, 20)).block().content())
-                .singleElement().satisfies(earning -> assertThat(earning.payoutId()).isEqualTo(payoutId));
+        assertThat(payoutService.earnings(ownerA, null, List.of(EarningStatus.PAID), PageQuery.of(0, 20))
+                .block().content()).singleElement()
+                .satisfies(earning -> assertThat(earning.payoutId()).isEqualTo(payoutId));
         when(vendorClient.findByIds(any())).thenReturn(Mono.just(List.of(
                 new VendorSummaryDto(storeA, ownerA.userId(), "Store A", "APPROVED"))));
         assertThat(payoutService.balances(PageQuery.of(0, 100)).block().content())

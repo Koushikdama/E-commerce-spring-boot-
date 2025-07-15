@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -21,6 +20,8 @@ import com.shopmcp.order.repository.OrderSearchCriteria;
 import com.shopmcp.order.support.GatewayHeaders;
 import com.shopmcp.order.support.OrderStore;
 import com.shopmcp.order.support.TestData;
+import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -36,7 +37,7 @@ import reactor.core.publisher.Mono;
 @AutoConfigureWebTestClient
 class OrderScopingTest {
 
-    private static final String ORDERS = "/api/orders";
+    private static final String ORDERS = "/api/orders/search";
     private static final String ORDER = "/api/orders/{id}";
     private static final String CANCEL = "/api/orders/{id}/cancel";
     private static final String READ = "orders:read";
@@ -75,13 +76,13 @@ class OrderScopingTest {
     @Test
     void readerListsAllOrdersWithStaffFields() {
         Order foreign = store.save(TestData.confirmedOrder(TestData.OTHER_USER_ID));
-        OrderSearchCriteria criteria = new OrderSearchCriteria(OrderStatus.CONFIRMED, TestData.OTHER_USER_ID, null,
-                null, null);
+        OrderSearchCriteria criteria = new OrderSearchCriteria(List.of(OrderStatus.CONFIRMED), TestData.OTHER_USER_ID,
+                null, null, null);
         when(orderRepository.search(eq(criteria), any(), any())).thenReturn(Flux.just(foreign));
         when(orderRepository.countMatching(criteria)).thenReturn(Mono.just(1L));
 
-        webTestClient.mutateWith(GatewayHeaders.staff(TestData.ADMIN_ID)).get()
-                .uri(ORDERS + "?status=CONFIRMED&userId=" + TestData.OTHER_USER_ID)
+        webTestClient.mutateWith(GatewayHeaders.staff(TestData.ADMIN_ID)).post().uri(ORDERS)
+                .bodyValue(Map.of("filters", Map.of("status", List.of("CONFIRMED"), "userId", TestData.OTHER_USER_ID)))
                 .headers(GatewayHeaders.permissions(READ))
                 .exchange()
                 .expectStatus().isOk()
@@ -97,10 +98,11 @@ class OrderScopingTest {
     @Test
     void callerWithoutReadListsOnlyOwnOrders() {
         Order own = store.save(TestData.pendingOrder(TestData.USER_ID));
-        when(orderRepository.findByUser(eq(TestData.USER_ID), isNull(), any(), any())).thenReturn(Flux.just(own));
-        when(orderRepository.countByUser(TestData.USER_ID, null)).thenReturn(Mono.just(1L));
+        when(orderRepository.findByUser(eq(TestData.USER_ID), eq(List.of()), any(), any())).thenReturn(Flux.just(own));
+        when(orderRepository.countByUser(TestData.USER_ID, List.of())).thenReturn(Mono.just(1L));
 
-        webTestClient.mutateWith(GatewayHeaders.customer(TestData.USER_ID)).get().uri(ORDERS)
+        webTestClient.mutateWith(GatewayHeaders.customer(TestData.USER_ID)).post().uri(ORDERS)
+                .bodyValue(Map.of())
                 .headers(GatewayHeaders.permissions(OWN_READ))
                 .exchange()
                 .expectStatus().isOk()
@@ -115,14 +117,14 @@ class OrderScopingTest {
 
     @Test
     void callerWithoutReadCannotFilterByAnotherUser() {
-        webTestClient.mutateWith(GatewayHeaders.customer(TestData.USER_ID)).get()
-                .uri(ORDERS + "?userId=" + TestData.OTHER_USER_ID)
+        webTestClient.mutateWith(GatewayHeaders.customer(TestData.USER_ID)).post().uri(ORDERS)
+                .bodyValue(Map.of("filters", Map.of("userId", TestData.OTHER_USER_ID)))
                 .headers(GatewayHeaders.permissions(OWN_READ))
                 .exchange()
                 .expectStatus().isBadRequest()
                 .expectBody()
                 .jsonPath("$.code").isEqualTo("VALIDATION_FAILED")
-                .jsonPath("$.errors[0].field").isEqualTo("userId");
+                .jsonPath("$.errors[0].field").isEqualTo("filters.userId");
 
         verify(orderRepository, never()).search(any(), any(), any());
         verify(orderRepository, never()).findByUser(anyString(), any(), any(), any());

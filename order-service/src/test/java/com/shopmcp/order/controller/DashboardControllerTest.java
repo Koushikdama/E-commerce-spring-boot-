@@ -49,13 +49,15 @@ class DashboardControllerTest extends ControllerTestBase {
         when(userClient.search(any())).thenReturn(Mono.just(PageResponse.of(
                 List.of(Map.<String, Object>of("email", "asha@example.com")), 1, 5, 6)));
 
-        search("{\"type\":\"USERS\",\"q\":\"asha\",\"role\":\"USER\",\"status\":\"ACTIVE\",\"page\":1,\"size\":5}",
+        search("{\"type\":\"USERS\",\"page\":1,\"size\":5,\"filters\":{\"phrase\":\"asha\","
+                        + "\"role\":\"USER\",\"status\":[\"ACTIVE\"]}}",
                 "users:read")
                 .expectStatus().isOk()
                 .expectBody()
                 .jsonPath("$.content[0].email").isEqualTo("asha@example.com")
                 .jsonPath("$.totalElements").isEqualTo(6);
-        verify(userClient).search(argThat(query -> "asha".equals(query.search()) && "USER".equals(query.role())
+        verify(userClient).search(argThat(query -> "asha".equals(query.filters().phrase())
+                && "USER".equals(query.filters().role())
                 && query.page() == 1 && query.size() == 5));
     }
 
@@ -63,9 +65,11 @@ class DashboardControllerTest extends ControllerTestBase {
     void orderSearchUsesOrderFilters() {
         when(queryService.search(any(), any(), any())).thenReturn(Mono.just(PageResponse.of(List.of(), 0, 20, 0)));
 
-        search("{\"type\":\"ORDERS\",\"status\":\"CONFIRMED\",\"from\":\"2026-12-01T00:00:00Z\"}", "orders:read")
+        search("{\"type\":\"ORDERS\",\"filters\":{\"status\":[\"CONFIRMED\",\"SHIPPED\"],"
+                        + "\"createdFrom\":\"2026-12-01T00:00:00Z\"}}", "orders:read")
                 .expectStatus().isOk();
-        verify(queryService).search(argThat(filter -> filter.status() == OrderStatus.CONFIRMED
+        verify(queryService).search(argThat(filter -> filter.status()
+                .equals(List.of(OrderStatus.CONFIRMED, OrderStatus.SHIPPED))
                 && filter.from() != null), any(), any());
     }
 
@@ -80,10 +84,12 @@ class DashboardControllerTest extends ControllerTestBase {
 
     @Test
     void unusableFiltersAreRejected() {
-        List<String> bodies = List.of("{}", "{\"type\":\"ORDERS\",\"q\":\"x\"}",
-                "{\"type\":\"USERS\",\"status\":\"NOPE\"}", "{\"type\":\"VENDORS\",\"role\":\"USER\"}",
+        List<String> bodies = List.of("{}", "{\"type\":\"ORDERS\",\"filters\":{\"phrase\":\"x\"}}",
+                "{\"type\":\"USERS\",\"filters\":{\"status\":[\"NOPE\"]}}",
+                "{\"type\":\"VENDORS\",\"filters\":{\"role\":\"USER\"}}",
                 "{\"type\":\"USERS\",\"size\":101}",
-                "{\"type\":\"USERS\",\"from\":\"2026-12-02T00:00:00Z\",\"to\":\"2026-12-01T00:00:00Z\"}");
+                "{\"type\":\"USERS\",\"filters\":{\"createdFrom\":\"2026-12-02T00:00:00Z\","
+                        + "\"createdTo\":\"2026-12-01T00:00:00Z\"}}");
 
         assertThat(bodies).allSatisfy(body -> search(body, "orders:read", "users:read", "vendors:read")
                 .expectStatus().isBadRequest()

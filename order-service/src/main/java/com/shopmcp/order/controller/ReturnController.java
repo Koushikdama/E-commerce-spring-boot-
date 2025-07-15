@@ -4,14 +4,16 @@ import com.shopmcp.order.config.OpenApiConfig;
 import com.shopmcp.order.dto.request.AcceptReturnRequest;
 import com.shopmcp.order.dto.request.CreateReturnRequest;
 import com.shopmcp.order.dto.request.RejectReturnRequest;
+import com.shopmcp.order.dto.request.ReturnSearchFilters;
+import com.shopmcp.order.dto.request.SearchRequest;
 import com.shopmcp.order.dto.response.PageResponse;
 import com.shopmcp.order.dto.response.ReturnResponse;
-import com.shopmcp.order.entity.ReturnStatus;
 import com.shopmcp.order.exception.ValidationException;
 import com.shopmcp.order.security.CurrentUserResolver;
 import com.shopmcp.order.service.ReturnScope;
 import com.shopmcp.order.service.ReturnService;
 import com.shopmcp.order.web.PageQuery;
+import com.shopmcp.order.web.SortQuery;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -22,7 +24,6 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import reactor.core.publisher.Mono;
@@ -51,25 +52,21 @@ public class ReturnController {
         return currentUserResolver.currentUser().flatMap(user -> returnService.request(user, request));
     }
 
-    @GetMapping
-    @Operation(summary = "List returns",
-            description = "scope MINE (default) lists the caller's own returns, MY_STORE those of the caller's shop, "
-                    + "ALL every return and needs orders:read. vendorId only filters scope ALL.")
-    public Mono<PageResponse<ReturnResponse>> list(@RequestParam(required = false) String scope,
-                                                   @RequestParam(required = false) String vendorId,
-                                                   @RequestParam(required = false) String status,
-                                                   @RequestParam(required = false) Integer page,
-                                                   @RequestParam(required = false) Integer size) {
-        ReturnScope requested = QueryParams.enumValue(scope, ReturnScope.class, "scope");
-        ReturnScope returnScope = requested == null ? ReturnScope.MINE : requested;
-        String vendorFilter = QueryParams.optionalUuid(vendorId, "vendorId");
-        if (vendorFilter != null && returnScope != ReturnScope.ALL) {
-            throw new ValidationException("vendorId", "can only be used with scope ALL", vendorId);
+    @PostMapping("/search")
+    @Operation(summary = "Search returns",
+            description = "Newest first. scope MINE (default) is the caller's own returns, MY_STORE those of the "
+                    + "caller's shop, ALL every return and needs orders:read. vendorId only filters scope ALL.")
+    public Mono<PageResponse<ReturnResponse>> search(
+            @Valid @RequestBody SearchRequest<ReturnSearchFilters> request) {
+        ReturnSearchFilters filters = request.filtersOr(ReturnSearchFilters.NONE);
+        if (filters.vendorId() != null && filters.scope() != ReturnScope.ALL) {
+            throw new ValidationException("filters.vendorId", "can only be used with scope ALL", filters.vendorId());
         }
-        ReturnStatus statusFilter = QueryParams.enumValue(status, ReturnStatus.class, "status");
-        PageQuery pageQuery = PageQuery.of(page, size);
+        SortQuery.requireNewestFirst(request.sort(), "requestedAt");
+        PageQuery page = request.pageQuery();
         return currentUserResolver.currentUser()
-                .flatMap(user -> returnService.list(user, returnScope, vendorFilter, statusFilter, pageQuery));
+                .flatMap(user -> returnService.list(user, filters.scope(), filters.vendorId(), filters.status(),
+                        page));
     }
 
     @GetMapping("/{returnId}")

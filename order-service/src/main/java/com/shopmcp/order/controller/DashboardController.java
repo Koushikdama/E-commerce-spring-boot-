@@ -68,7 +68,7 @@ public class DashboardController {
     @PostMapping("/search")
     @Operation(summary = "Search orders, users or vendors",
             description = "One paged search for the platform dashboard. ORDERS filters by status, userId and "
-                    + "vendorId; USERS by q, status and role; VENDORS by q and status. All types filter by "
+                    + "vendorId; USERS by phrase, status and role; VENDORS by phrase and status. All types filter by "
                     + "creation time and need their read permission.")
     public Mono<PageResponse<Object>> search(@Valid @RequestBody DashboardSearchRequest request) {
         return currentUserResolver.currentUser()

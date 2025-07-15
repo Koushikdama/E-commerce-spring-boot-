@@ -3,13 +3,15 @@ package com.shopmcp.order.controller;
 import com.shopmcp.order.config.OpenApiConfig;
 import com.shopmcp.order.dto.request.CouponPreviewRequest;
 import com.shopmcp.order.dto.request.CouponRequest;
+import com.shopmcp.order.dto.request.CouponSearchFilters;
+import com.shopmcp.order.dto.request.SearchRequest;
 import com.shopmcp.order.dto.response.CouponPreviewResponse;
 import com.shopmcp.order.dto.response.CouponResponse;
 import com.shopmcp.order.dto.response.PageResponse;
 import com.shopmcp.order.security.CurrentUserResolver;
 import com.shopmcp.order.service.CheckoutService;
 import com.shopmcp.order.service.CouponService;
-import com.shopmcp.order.web.PageQuery;
+import com.shopmcp.order.web.SortQuery;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -21,7 +23,6 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import reactor.core.publisher.Mono;
@@ -51,12 +52,12 @@ public class CouponController {
         return currentUserResolver.currentUser().flatMap(user -> couponService.create(user, request));
     }
 
-    @GetMapping
-    @Operation(summary = "List coupons", description = "Newest first, optionally only active or inactive ones.")
-    public Mono<PageResponse<CouponResponse>> list(@RequestParam(required = false) Boolean active,
-                                                   @RequestParam(required = false) Integer page,
-                                                   @RequestParam(required = false) Integer size) {
-        return couponService.list(active, PageQuery.of(page, size));
+    @PostMapping("/search")
+    @Operation(summary = "Search coupons", description = "Newest first, optionally only active or inactive ones.")
+    public Mono<PageResponse<CouponResponse>> search(
+            @Valid @RequestBody SearchRequest<CouponSearchFilters> request) {
+        SortQuery.requireNewestFirst(request.sort(), "createdAt");
+        return couponService.list(request.filtersOr(CouponSearchFilters.NONE).active(), request.pageQuery());
     }
 
     @GetMapping("/{code}")

@@ -85,7 +85,7 @@ public class ReturnService {
     }
 
     public Mono<PageResponse<ReturnResponse>> list(CurrentUser caller, ReturnScope scope, String vendorId,
-                                                   ReturnStatus status, PageQuery page) {
+                                                   List<ReturnStatus> status, PageQuery page) {
         return switch (scope) {
             case MINE -> search(new ReturnSearchCriteria(caller.userId(), null, status), page,
                     mapper::toCustomerResponse);

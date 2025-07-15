@@ -33,6 +33,7 @@ import com.shopmcp.order.support.TestData;
 import com.shopmcp.order.util.Ids;
 import com.shopmcp.order.web.PageQuery;
 import java.time.Instant;
+import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import reactor.core.publisher.Flux;
@@ -202,12 +203,12 @@ class FulfilmentServiceTest {
         Order order = store.save(TestData.confirmedOrder(TestData.USER_ID));
         Fulfilment line = store.fulfilment(order.itemsOf(TestData.VENDOR_A).getFirst().getId());
         FulfilmentSearchCriteria criteria = new FulfilmentSearchCriteria(TestData.VENDOR_A, order.getId(),
-                FulfilmentStatus.PENDING, FROM, null);
+                List.of(FulfilmentStatus.PENDING), FROM, null);
         when(fulfilmentRepository.search(criteria, PAGE)).thenReturn(Flux.just(line));
         when(fulfilmentRepository.countMatching(criteria)).thenReturn(Mono.just(1L));
 
         StepVerifier.create(service.list(TestData.vendorUser(TestData.VENDOR_A_USER),
-                        new FulfilmentFilter(null, order.getId(), FulfilmentStatus.PENDING, FROM, null), PAGE))
+                        new FulfilmentFilter(null, order.getId(), List.of(FulfilmentStatus.PENDING), FROM, null), PAGE))
                 .assertNext(page -> {
                     assertThat(page.totalElements()).isEqualTo(1);
                     assertThat(page.content()).singleElement().satisfies(response -> {

@@ -64,11 +64,8 @@ public class SupportQueryRepository {
         if (criteria.userId() != null) {
             query = query.whereEqualTo(SupportQueryDocuments.USER_ID, criteria.userId());
         }
-        if (criteria.type() != null) {
-            query = query.whereEqualTo(SupportQueryDocuments.TYPE, criteria.type().name());
-        }
-        return criteria.status() == null ? query
-                : query.whereEqualTo(SupportQueryDocuments.STATUS, criteria.status().name());
+        query = EnumQueries.whereAny(query, SupportQueryDocuments.TYPE, criteria.type());
+        return EnumQueries.whereAny(query, SupportQueryDocuments.STATUS, criteria.status());
     }
 
     private CollectionReference queries() {

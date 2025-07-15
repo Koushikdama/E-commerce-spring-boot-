@@ -27,6 +27,8 @@ import com.shopmcp.order.support.GatewayHeaders;
 import com.shopmcp.order.support.OrderStore;
 import com.shopmcp.order.support.TestData;
 import java.time.Instant;
+import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -42,7 +44,7 @@ import reactor.core.publisher.Mono;
 @AutoConfigureWebTestClient
 class FulfilmentScopingTest {
 
-    private static final String FULFILMENTS = "/api/fulfilments";
+    private static final String FULFILMENTS = "/api/fulfilments/search";
     private static final String FULFILMENT = "/api/fulfilments/{id}";
     private static final String SHIP = "/api/fulfilments/{id}/ship";
     private static final String READ = "orders:read";
@@ -87,11 +89,12 @@ class FulfilmentScopingTest {
         Order order = store.save(TestData.confirmedOrder(TestData.USER_ID));
         Fulfilment line = store.fulfilment(order.itemsOf(TestData.VENDOR_A).getFirst().getId());
         FulfilmentSearchCriteria criteria = new FulfilmentSearchCriteria(TestData.VENDOR_A, null,
-                FulfilmentStatus.PENDING, null, null);
+                List.of(FulfilmentStatus.PENDING), null, null);
         when(fulfilmentRepository.search(eq(criteria), any())).thenReturn(Flux.just(line));
         when(fulfilmentRepository.countMatching(criteria)).thenReturn(Mono.just(1L));
 
-        webTestClient.mutateWith(GatewayHeaders.vendor(TestData.VENDOR_A_USER)).get().uri(FULFILMENTS + "?status=PENDING")
+        webTestClient.mutateWith(GatewayHeaders.vendor(TestData.VENDOR_A_USER)).post().uri(FULFILMENTS)
+                .bodyValue(Map.of("filters", Map.of("status", List.of("PENDING"))))
                 .headers(GatewayHeaders.permissions(STORE_MANAGE))
                 .exchange()
                 .expectStatus().isOk()
@@ -129,18 +132,13 @@ class FulfilmentScopingTest {
         Order order = store.save(TestData.confirmedOrder(TestData.USER_ID));
         Fulfilment line = store.fulfilment(order.itemsOf(TestData.VENDOR_B).getFirst().getId());
         FulfilmentSearchCriteria criteria = new FulfilmentSearchCriteria(TestData.VENDOR_B, order.getId(),
-                FulfilmentStatus.PENDING, FROM, TO);
+                List.of(FulfilmentStatus.PENDING), FROM, TO);
         when(fulfilmentRepository.search(eq(criteria), any())).thenReturn(Flux.just(line));
         when(fulfilmentRepository.countMatching(criteria)).thenReturn(Mono.just(1L));
 
-        webTestClient.mutateWith(GatewayHeaders.staff(TestData.ADMIN_ID)).get()
-                .uri(uriBuilder -> uriBuilder.path(FULFILMENTS)
-                        .queryParam("vendorId", TestData.VENDOR_B)
-                        .queryParam("orderId", order.getId())
-                        .queryParam("status", "PENDING")
-                        .queryParam("from", FROM.toString())
-                        .queryParam("to", TO.toString())
-                        .build())
+        webTestClient.mutateWith(GatewayHeaders.staff(TestData.ADMIN_ID)).post().uri(FULFILMENTS)
+                .bodyValue(Map.of("filters", Map.of("vendorId", TestData.VENDOR_B, "orderId", order.getId(),
+                        "status", List.of("PENDING"), "placedFrom", FROM.toString(), "placedTo", TO.toString())))
                 .headers(GatewayHeaders.permissions(READ))
                 .exchange()
                 .expectStatus().isOk()
@@ -166,14 +164,14 @@ class FulfilmentScopingTest {
 
     @Test
     void ownerCannotUseStaffOnlyFilters() {
-        webTestClient.mutateWith(GatewayHeaders.vendor(TestData.VENDOR_A_USER)).get()
-                .uri(FULFILMENTS + "?vendorId=" + TestData.VENDOR_B)
+        webTestClient.mutateWith(GatewayHeaders.vendor(TestData.VENDOR_A_USER)).post().uri(FULFILMENTS)
+                .bodyValue(Map.of("filters", Map.of("vendorId", TestData.VENDOR_B)))
                 .headers(GatewayHeaders.permissions(STORE_MANAGE))
                 .exchange()
                 .expectStatus().isBadRequest()
                 .expectBody()
                 .jsonPath("$.code").isEqualTo("VALIDATION_FAILED")
-                .jsonPath("$.errors[0].field").isEqualTo("vendorId");
+                .jsonPath("$.errors[0].field").isEqualTo("filters.vendorId");
 
         verify(fulfilmentRepository, never()).search(any(), any());
     }

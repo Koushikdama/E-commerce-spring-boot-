@@ -67,11 +67,11 @@ public class PayoutRepository {
         return FirestoreReactive.count(accounts());
     }
 
-    public Flux<VendorEarning> findEarnings(String vendorId, EarningStatus status, PageQuery page) {
+    public Flux<VendorEarning> findEarnings(String vendorId, List<EarningStatus> status, PageQuery page) {
         return page(newestFirst(earnings(vendorId, status)), page).map(EarningDocuments::earning);
     }
 
-    public Mono<Long> countEarnings(String vendorId, EarningStatus status) {
+    public Mono<Long> countEarnings(String vendorId, List<EarningStatus> status) {
         return FirestoreReactive.count(earnings(vendorId, status));
     }
 
@@ -89,13 +89,13 @@ public class PayoutRepository {
     }
 
     private Query available(String vendorId, Instant now) {
-        return earnings(vendorId, EarningStatus.UNPAID)
+        return earnings(vendorId, List.of(EarningStatus.UNPAID))
                 .whereLessThanOrEqualTo(EarningDocuments.AVAILABLE_AT, DocumentValues.timestamp(now));
     }
 
-    private Query earnings(String vendorId, EarningStatus status) {
+    private Query earnings(String vendorId, List<EarningStatus> status) {
         Query query = ofVendor(firestore.collection(EarningDocuments.EARNINGS), vendorId);
-        return status == null ? query : query.whereEqualTo(EarningDocuments.STATUS, status.name());
+        return EnumQueries.whereAny(query, EarningDocuments.STATUS, status);
     }
 
     private Query payouts(String vendorId) {

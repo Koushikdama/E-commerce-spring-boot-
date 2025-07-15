@@ -95,7 +95,7 @@ public class DashboardService {
                         DashboardSection.load(STOCK, inventoryClient.counts(store.id())),
                         sales(store.id(), period),
                         fulfilmentRepository.countMatching(new FulfilmentSearchCriteria(store.id(), null,
-                                FulfilmentStatus.PENDING, null, null)))
+                                List.of(FulfilmentStatus.PENDING), null, null)))
                 .map(parts -> new StoreDashboardResponse(
                         new StoreRefResponse(store.id(), store.storeName(), store.status()), period.toResponse(),
                         parts.getT1().value(), parts.getT2().value(), parts.getT3(), parts.getT4(),
@@ -104,7 +104,7 @@ public class DashboardService {
 
     private Mono<Map<OrderStatus, Long>> orders(DashboardPeriod period) {
         return Flux.fromArray(OrderStatus.values())
-                .flatMap(status -> orderRepository.countMatching(new OrderSearchCriteria(status, null, null,
+                .flatMap(status -> orderRepository.countMatching(new OrderSearchCriteria(List.of(status), null, null,
                                 period.from(), period.to()))
                         .map(count -> Map.entry(status, count)))
                 .collectMap(Map.Entry::getKey, Map.Entry::getValue, TreeMap::new);
@@ -113,7 +113,7 @@ public class DashboardService {
     private Mono<SalesResponse> sales(String vendorId, DashboardPeriod period) {
         return Flux.fromArray(FulfilmentStatus.values())
                 .flatMapSequential(status -> fulfilmentRepository.totals(new FulfilmentSearchCriteria(vendorId, null,
-                                status, period.from(), period.to()))
+                                List.of(status), period.from(), period.to()))
                         .map(totals -> new StatusSalesResponse(status, totals.orderLines(), totals.units(),
                                 totals.amount())))
                 .collectList()

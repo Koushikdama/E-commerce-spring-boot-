@@ -71,15 +71,12 @@ public class FulfilmentRepository {
     }
 
     private Query searchQuery(FulfilmentSearchCriteria criteria) {
-        Query query = fulfilments();
+        Query query = EnumQueries.whereAny(fulfilments(), OrderFields.STATUS, criteria.status());
         if (criteria.vendorId() != null) {
             query = query.whereEqualTo(OrderFields.VENDOR_ID, criteria.vendorId());
         }
         if (criteria.orderId() != null) {
             query = query.whereEqualTo(OrderFields.ORDER_ID, criteria.orderId());
-        }
-        if (criteria.status() != null) {
-            query = query.whereEqualTo(OrderFields.STATUS, criteria.status().name());
         }
         if (criteria.from() != null) {
             query = query.whereGreaterThanOrEqualTo(OrderFields.PLACED_AT, DocumentValues.timestamp(criteria.from()));

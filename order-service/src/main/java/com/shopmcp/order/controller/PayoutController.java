@@ -2,14 +2,17 @@ package com.shopmcp.order.controller;
 
 import com.shopmcp.order.config.OpenApiConfig;
 import com.shopmcp.order.dto.request.CreatePayoutRequest;
+import com.shopmcp.order.dto.request.EarningSearchFilters;
+import com.shopmcp.order.dto.request.PayoutSearchFilters;
+import com.shopmcp.order.dto.request.SearchRequest;
 import com.shopmcp.order.dto.response.BalanceResponse;
 import com.shopmcp.order.dto.response.EarningResponse;
 import com.shopmcp.order.dto.response.PageResponse;
 import com.shopmcp.order.dto.response.PayoutResponse;
-import com.shopmcp.order.entity.EarningStatus;
 import com.shopmcp.order.security.CurrentUserResolver;
 import com.shopmcp.order.service.PayoutService;
 import com.shopmcp.order.web.PageQuery;
+import com.shopmcp.order.web.SortQuery;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -31,7 +34,7 @@ import reactor.core.publisher.Mono;
 @SecurityRequirement(name = OpenApiConfig.BEARER_AUTH)
 public class PayoutController {
 
-    private static final String VENDOR_ID = "vendorId";
+    private static final String CREATED_AT = "createdAt";
 
     private final CurrentUserResolver currentUserResolver;
     private final PayoutService payoutService;
@@ -55,30 +58,29 @@ public class PayoutController {
         return payoutService.balances(PageQuery.of(page, size));
     }
 
-    @GetMapping("/earnings")
-    @Operation(summary = "List earnings",
-            description = "One line per delivered item. With payouts:read, every shop; otherwise the caller's own.")
-    public Mono<PageResponse<EarningResponse>> earnings(@RequestParam(required = false) String vendorId,
-                                                        @RequestParam(required = false) String status,
-                                                        @RequestParam(required = false) Integer page,
-                                                        @RequestParam(required = false) Integer size) {
-        String vendorFilter = QueryParams.optionalUuid(vendorId, VENDOR_ID);
-        EarningStatus statusFilter = QueryParams.enumValue(status, EarningStatus.class, "status");
-        PageQuery pageQuery = PageQuery.of(page, size);
+    @PostMapping("/earnings/search")
+    @Operation(summary = "Search earnings",
+            description = "One line per delivered item, newest first. With payouts:read, every shop; otherwise the "
+                    + "caller's own.")
+    public Mono<PageResponse<EarningResponse>> searchEarnings(
+            @Valid @RequestBody SearchRequest<EarningSearchFilters> request) {
+        EarningSearchFilters filters = request.filtersOr(EarningSearchFilters.NONE);
+        SortQuery.requireNewestFirst(request.sort(), CREATED_AT);
+        PageQuery page = request.pageQuery();
         return currentUserResolver.currentUser()
-                .flatMap(user -> payoutService.earnings(user, vendorFilter, statusFilter, pageQuery));
+                .flatMap(user -> payoutService.earnings(user, filters.vendorId(), filters.status(), page));
     }
 
-    @GetMapping
-    @Operation(summary = "List payouts",
-            description = "With payouts:read, every shop; otherwise the caller's own.")
-    public Mono<PageResponse<PayoutResponse>> payouts(@RequestParam(required = false) String vendorId,
-                                                      @RequestParam(required = false) Integer page,
-                                                      @RequestParam(required = false) Integer size) {
-        String vendorFilter = QueryParams.optionalUuid(vendorId, VENDOR_ID);
-        PageQuery pageQuery = PageQuery.of(page, size);
+    @PostMapping("/search")
+    @Operation(summary = "Search payouts",
+            description = "Newest first. With payouts:read, every shop; otherwise the caller's own.")
+    public Mono<PageResponse<PayoutResponse>> search(
+            @Valid @RequestBody SearchRequest<PayoutSearchFilters> request) {
+        String vendorId = request.filtersOr(PayoutSearchFilters.NONE).vendorId();
+        SortQuery.requireNewestFirst(request.sort(), CREATED_AT);
+        PageQuery page = request.pageQuery();
         return currentUserResolver.currentUser()
-                .flatMap(user -> payoutService.payouts(user, vendorFilter, pageQuery));
+                .flatMap(user -> payoutService.payouts(user, vendorId, page));
     }
 
     @GetMapping("/{payoutId}")

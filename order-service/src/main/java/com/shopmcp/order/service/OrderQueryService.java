@@ -15,6 +15,7 @@ import com.shopmcp.order.security.CurrentUser;
 import com.shopmcp.order.security.Permission;
 import com.shopmcp.order.web.PageQuery;
 import com.shopmcp.order.web.SortQuery;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.springframework.stereotype.Service;
@@ -27,10 +28,10 @@ public class OrderQueryService {
     public static final String SORT_TOTAL_AMOUNT = "totalAmount";
     public static final Set<String> SORT_FIELDS = Set.of(SORT_CREATED_AT, SORT_TOTAL_AMOUNT);
     public static final SortQuery DEFAULT_SORT = new SortQuery(SORT_CREATED_AT, true);
-    private static final String USER_ID = "userId";
-    private static final String VENDOR_ID = "vendorId";
-    private static final String FROM = "from";
-    private static final String TO = "to";
+    private static final String USER_ID = "filters.userId";
+    private static final String VENDOR_ID = "filters.vendorId";
+    private static final String FROM = "filters.createdFrom";
+    private static final String TO = "filters.createdTo";
     private static final String READ_ALL_REQUIRED = "filter requires the " + Permission.ORDERS_READ.value()
             + " permission";
     private static final Map<String, OrderSortField> SORT_MAPPING = Map.of(SORT_CREATED_AT, OrderSortField.CREATED_AT,
@@ -62,7 +63,7 @@ public class OrderQueryService {
         return getForUser(caller.userId(), orderId);
     }
 
-    public Mono<PageResponse<OrderSummaryResponse>> listForUser(String userId, OrderStatus status, PageQuery page,
+    public Mono<PageResponse<OrderSummaryResponse>> listForUser(String userId, List<OrderStatus> status, PageQuery page,
                                                                SortQuery sort) {
         return Mono.zip(orderRepository.findByUser(userId, status, toOrderSort(sort), page)
                                 .map(orderMapper::toSummary).collectList(),

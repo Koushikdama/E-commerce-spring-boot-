@@ -59,11 +59,15 @@ class CustomerFeatureControllersTest extends ControllerTestBase {
         when(returnService.list(any(), any(), any(), any(), any()))
                 .thenReturn(Mono.just(PageResponse.of(List.of(), 0, 20, 0)));
 
-        get("/api/returns").expectStatus().isOk();
-        verify(returnService).list(any(), eq(ReturnScope.MINE), isNull(), isNull(), any());
-        get("/api/returns?vendorId=" + TestData.VENDOR_A).expectStatus().isBadRequest();
-        get("/api/returns?scope=ALL&vendorId=" + TestData.VENDOR_A).expectStatus().isOk();
-        get("/api/returns?scope=NOPE").expectStatus().isBadRequest();
+        post("/api/returns/search", "{}").expectStatus().isOk();
+        verify(returnService).list(any(), eq(ReturnScope.MINE), isNull(), eq(List.of()), any());
+        post("/api/returns/search", "{\"filters\":{\"vendorId\":\"" + TestData.VENDOR_A + "\"}}")
+                .expectStatus().isBadRequest();
+        post("/api/returns/search", "{\"filters\":{\"scope\":\"ALL\",\"vendorId\":\"" + TestData.VENDOR_A + "\"}}")
+                .expectStatus().isOk();
+        post("/api/returns/search", "{\"filters\":{\"scope\":\"NOPE\"}}").expectStatus().isBadRequest();
+        post("/api/returns/search", "{\"sort\":[{\"field\":\"requestedAt\",\"direction\":\"ASC\"}]}")
+                .expectStatus().isBadRequest();
     }
 
     @Test
@@ -77,16 +81,15 @@ class CustomerFeatureControllersTest extends ControllerTestBase {
 
     @Test
     void everyFeatureNeedsACaller() {
-        assertThat(List.of("/api/returns", "/api/support/queries", "/api/payouts", "/api/payouts/balance"))
-                .allSatisfy(path -> webTestClient.get().uri(path).exchange().expectStatus().isUnauthorized());
+        assertThat(List.of("/api/returns/search", "/api/support/queries/search", "/api/payouts/search",
+                "/api/payouts/earnings/search"))
+                .allSatisfy(path -> webTestClient.post().uri(path).bodyValue(Map.of()).exchange()
+                        .expectStatus().isUnauthorized());
+        webTestClient.get().uri("/api/payouts/balance").exchange().expectStatus().isUnauthorized();
     }
 
     private WebTestClient.ResponseSpec post(String path, String body) {
         return webTestClient.mutateWith(GatewayHeaders.admin(TestData.ADMIN_ID)).post().uri(path)
                 .contentType(MediaType.APPLICATION_JSON).bodyValue(body).exchange();
-    }
-
-    private WebTestClient.ResponseSpec get(String path) {
-        return webTestClient.mutateWith(GatewayHeaders.customer(TestData.USER_ID)).get().uri(path).exchange();
     }
 }

@@ -96,11 +96,11 @@ public class OrderRepository {
                 .onErrorMap(TransactionErrors::unwrap);
     }
 
-    public Flux<Order> findByUser(String userId, OrderStatus status, OrderSort sort, PageQuery page) {
+    public Flux<Order> findByUser(String userId, List<OrderStatus> status, OrderSort sort, PageQuery page) {
         return page(sorted(userQuery(userId, status), sort), page);
     }
 
-    public Mono<Long> countByUser(String userId, OrderStatus status) {
+    public Mono<Long> countByUser(String userId, List<OrderStatus> status) {
         return FirestoreReactive.count(userQuery(userId, status));
     }
 
@@ -121,16 +121,13 @@ public class OrderRepository {
         return FirestoreReactive.documents(query).map(mapper::fromSnapshot);
     }
 
-    private Query userQuery(String userId, OrderStatus status) {
+    private Query userQuery(String userId, List<OrderStatus> status) {
         Query query = orders().whereEqualTo(OrderFields.USER_ID, userId);
-        return status == null ? query : query.whereEqualTo(OrderFields.STATUS, status.name());
+        return EnumQueries.whereAny(query, OrderFields.STATUS, status);
     }
 
     private Query searchQuery(OrderSearchCriteria criteria) {
-        Query query = orders();
-        if (criteria.status() != null) {
-            query = query.whereEqualTo(OrderFields.STATUS, criteria.status().name());
-        }
+        Query query = EnumQueries.whereAny(orders(), OrderFields.STATUS, criteria.status());
         if (criteria.userId() != null) {
             query = query.whereEqualTo(OrderFields.USER_ID, criteria.userId());
         }

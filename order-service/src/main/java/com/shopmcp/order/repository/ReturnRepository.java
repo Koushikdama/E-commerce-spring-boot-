@@ -148,8 +148,7 @@ public class ReturnRepository {
         if (criteria.vendorId() != null) {
             query = query.whereEqualTo(ReturnDocuments.VENDOR_ID, criteria.vendorId());
         }
-        return criteria.status() == null ? query
-                : query.whereEqualTo(ReturnDocuments.STATUS, criteria.status().name());
+        return EnumQueries.whereAny(query, ReturnDocuments.STATUS, criteria.status());
     }
 
     private CollectionReference returns() {

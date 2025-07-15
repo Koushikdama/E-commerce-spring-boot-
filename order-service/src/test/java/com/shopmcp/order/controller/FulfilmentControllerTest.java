@@ -14,13 +14,14 @@ import com.shopmcp.order.exception.VendorNotActiveException;
 import com.shopmcp.order.support.GatewayHeaders;
 import com.shopmcp.order.support.TestData;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 import reactor.core.publisher.Mono;
 
 class FulfilmentControllerTest extends ControllerTestBase {
 
-    private static final String FULFILMENTS = "/api/fulfilments";
+    private static final String FULFILMENTS = "/api/fulfilments/search";
     private static final String FULFILMENT = "/api/fulfilments/{id}";
     private static final String SHIP = "/api/fulfilments/{id}/ship";
     private static final String STORE_MANAGE = "store:manage";
@@ -30,7 +31,8 @@ class FulfilmentControllerTest extends ControllerTestBase {
     void callerWithoutAnApprovedStoreIsForbidden() {
         when(fulfilmentService.list(any(), any(), any())).thenReturn(Mono.error(new VendorNotActiveException()));
 
-        webTestClient.mutateWith(GatewayHeaders.vendor(TestData.VENDOR_A_USER)).get().uri(FULFILMENTS)
+        webTestClient.mutateWith(GatewayHeaders.vendor(TestData.VENDOR_A_USER)).post().uri(FULFILMENTS)
+                .bodyValue(Map.of())
                 .headers(GatewayHeaders.permissions(STORE_MANAGE))
                 .exchange()
                 .expectStatus().isForbidden()
@@ -44,7 +46,8 @@ class FulfilmentControllerTest extends ControllerTestBase {
         when(fulfilmentService.list(any(), any(), any()))
                 .thenReturn(Mono.just(PageResponse.of(List.of(FULFILMENT_MAPPER.toResponse(line)), 0, 20, 1)));
 
-        webTestClient.mutateWith(GatewayHeaders.vendor(TestData.VENDOR_A_USER)).get().uri(FULFILMENTS + "?status=PENDING")
+        webTestClient.mutateWith(GatewayHeaders.vendor(TestData.VENDOR_A_USER)).post().uri(FULFILMENTS)
+                .bodyValue(Map.of("filters", Map.of("status", List.of("PENDING"))))
                 .headers(GatewayHeaders.permissions(STORE_MANAGE))
                 .exchange()
                 .expectStatus().isOk()
@@ -88,25 +91,27 @@ class FulfilmentControllerTest extends ControllerTestBase {
 
     @Test
     void unknownStatusIsInvalid() {
-        webTestClient.mutateWith(GatewayHeaders.vendor(TestData.VENDOR_A_USER)).get().uri(FULFILMENTS + "?status=LOST")
+        webTestClient.mutateWith(GatewayHeaders.vendor(TestData.VENDOR_A_USER)).post().uri(FULFILMENTS)
+                .bodyValue(Map.of("filters", Map.of("status", List.of("LOST"))))
                 .headers(GatewayHeaders.permissions(STORE_MANAGE))
                 .exchange()
                 .expectStatus().isBadRequest()
                 .expectBody()
                 .jsonPath("$.code").isEqualTo("VALIDATION_FAILED")
-                .jsonPath("$.errors[0].field").isEqualTo("status");
+                .jsonPath("$.errors[0].field").isEqualTo("filters.status[0]");
 
         verifyNoInteractions(fulfilmentService);
     }
 
     @Test
     void reversedDateRangeIsInvalid() {
-        webTestClient.mutateWith(GatewayHeaders.vendor(TestData.VENDOR_A_USER)).get()
-                .uri(FULFILMENTS + "?from=2026-10-02T00:00:00Z&to=2026-10-01T00:00:00Z")
+        webTestClient.mutateWith(GatewayHeaders.vendor(TestData.VENDOR_A_USER)).post().uri(FULFILMENTS)
+                .bodyValue(Map.of("filters", Map.of("placedFrom", "2026-10-02T00:00:00Z", "placedTo",
+                        "2026-10-01T00:00:00Z")))
                 .headers(GatewayHeaders.permissions(STORE_MANAGE))
                 .exchange()
                 .expectStatus().isBadRequest()
-                .expectBody().jsonPath("$.errors[0].field").isEqualTo("to");
+                .expectBody().jsonPath("$.errors[0].field").isEqualTo("filters.placedTo");
 
         verifyNoInteractions(fulfilmentService);
     }

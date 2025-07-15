@@ -123,20 +123,24 @@ class OrderRepositoryEmulatorTest {
         Order foreign = TestData.pendingOrder(Ids.newId());
         insertAll(cheap, expensive, confirmed, foreign);
 
-        StepVerifier.create(repository.findByUser(userId, null, OrderSort.NEWEST_FIRST, FIRST_PAGE)
+        StepVerifier.create(repository.findByUser(userId, List.of(), OrderSort.NEWEST_FIRST, FIRST_PAGE)
                         .map(Order::getId).collectList())
                 .assertNext(ids -> assertThat(ids).containsExactly(confirmed.getId(), expensive.getId(), cheap.getId()))
                 .verifyComplete();
-        StepVerifier.create(repository.findByUser(userId, OrderStatus.PENDING_PAYMENT,
+        StepVerifier.create(repository.findByUser(userId, List.of(OrderStatus.PENDING_PAYMENT),
                         new OrderSort(OrderSortField.TOTAL_AMOUNT, false), FIRST_PAGE).map(Order::getId).collectList())
                 .assertNext(ids -> assertThat(ids).containsExactly(cheap.getId(), expensive.getId()))
                 .verifyComplete();
-        StepVerifier.create(repository.findByUser(userId, null, OrderSort.NEWEST_FIRST, PageQuery.of(1, 2))
+        StepVerifier.create(repository.findByUser(userId, List.of(), OrderSort.NEWEST_FIRST, PageQuery.of(1, 2))
                         .map(Order::getId).collectList())
                 .assertNext(ids -> assertThat(ids).containsExactly(cheap.getId()))
                 .verifyComplete();
-        StepVerifier.create(repository.countByUser(userId, OrderStatus.PENDING_PAYMENT))
+        StepVerifier.create(repository.countByUser(userId, List.of(OrderStatus.PENDING_PAYMENT)))
                 .expectNext(2L)
+                .verifyComplete();
+        StepVerifier.create(repository.findByUser(userId, List.of(OrderStatus.PENDING_PAYMENT, OrderStatus.CONFIRMED),
+                        OrderSort.NEWEST_FIRST, FIRST_PAGE).map(Order::getId).collectList())
+                .assertNext(ids -> assertThat(ids).containsExactly(confirmed.getId(), expensive.getId(), cheap.getId()))
                 .verifyComplete();
     }
 
@@ -149,8 +153,8 @@ class OrderRepositoryEmulatorTest {
         Order large = order(userId, OrderStatus.PENDING_PAYMENT, "870.00", base.plus(Duration.ofHours(2)));
         Order late = order(userId, OrderStatus.PENDING_PAYMENT, "50.00", base.plus(Duration.ofDays(3)));
         insertAll(early, small, large, late);
-        OrderSearchCriteria criteria = new OrderSearchCriteria(OrderStatus.PENDING_PAYMENT, userId, TestData.VENDOR_A,
-                base, base.plus(Duration.ofDays(1)));
+        OrderSearchCriteria criteria = new OrderSearchCriteria(List.of(OrderStatus.PENDING_PAYMENT), userId,
+                TestData.VENDOR_A, base, base.plus(Duration.ofDays(1)));
 
         StepVerifier.create(repository.search(criteria, new OrderSort(OrderSortField.TOTAL_AMOUNT, true),
                         FIRST_PAGE).map(Order::getId).collectList())

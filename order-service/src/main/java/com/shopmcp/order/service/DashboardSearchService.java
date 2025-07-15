@@ -4,6 +4,7 @@ import com.shopmcp.order.client.UserClient;
 import com.shopmcp.order.client.VendorClient;
 import com.shopmcp.order.client.dto.UserSearchDto;
 import com.shopmcp.order.client.dto.VendorSearchDto;
+import com.shopmcp.order.dto.request.DashboardSearchFilters;
 import com.shopmcp.order.dto.request.DashboardSearchRequest;
 import com.shopmcp.order.dto.response.PageResponse;
 import com.shopmcp.order.entity.OrderStatus;
@@ -12,6 +13,7 @@ import com.shopmcp.order.exception.ShopException;
 import com.shopmcp.order.exception.ValidationException;
 import com.shopmcp.order.security.CurrentUser;
 import com.shopmcp.order.security.Permission;
+import com.shopmcp.order.web.EnumSelection;
 import com.shopmcp.order.web.PageQuery;
 import com.shopmcp.order.web.SortQuery;
 import java.util.Arrays;
@@ -25,8 +27,8 @@ public class DashboardSearchService {
     private static final List<String> USER_STATUSES = List.of("ACTIVE", "DISABLED");
     private static final List<String> VENDOR_STATUSES = List.of("PENDING", "APPROVED", "REJECTED", "SUSPENDED");
     private static final List<String> ORDER_STATUSES = Arrays.stream(OrderStatus.values()).map(Enum::name).toList();
-    private static final String STATUS = "status";
-    private static final String TO = "to";
+    private static final String STATUS = "filters.status";
+    private static final String TO = "filters.createdTo";
 
     private final OrderQueryService orderQueryService;
     private final UserClient userClient;
@@ -42,7 +44,7 @@ public class DashboardSearchService {
     public Mono<PageResponse<Object>> search(CurrentUser user, DashboardSearchRequest request) {
         return Mono.defer(() -> {
             PageQuery page = PageQuery.of(request.page(), request.size());
-            requireOrdered(request);
+            requireOrdered(request.filters());
             return switch (request.type()) {
                 case ORDERS -> orders(user, request, page);
                 case USERS -> users(user, request, page);
@@ -53,33 +55,37 @@ public class DashboardSearchService {
 
     private Mono<PageResponse<Object>> orders(CurrentUser user, DashboardSearchRequest request, PageQuery page) {
         requirePermission(user, Permission.ORDERS_READ);
-        rejectIfPresent("q", request.q(), request);
-        rejectIfPresent("role", request.role(), request);
-        requireStatus(request.status(), ORDER_STATUSES);
-        OrderStatus status = request.status() == null ? null : OrderStatus.valueOf(request.status());
-        SortQuery sort = SortQuery.parse(request.sort(), OrderQueryService.SORT_FIELDS,
-                OrderQueryService.DEFAULT_SORT);
-        return orderQueryService.search(new OrderFilter(status, request.userId(), request.vendorId(),
-                request.from(), request.to()), page, sort).map(DashboardSearchService::untyped);
+        DashboardSearchFilters filters = request.filters();
+        rejectIfPresent("phrase", filters.phrase(), request);
+        rejectIfPresent("role", filters.role(), request);
+        requireStatus(filters.status(), ORDER_STATUSES);
+        List<OrderStatus> status = EnumSelection.of(filters.status().stream().map(OrderStatus::valueOf).toList());
+        SortQuery sort = SortQuery.of(request.sort(), OrderQueryService.SORT_FIELDS, OrderQueryService.DEFAULT_SORT);
+        return orderQueryService.search(new OrderFilter(status, filters.userId(), filters.vendorId(),
+                filters.createdFrom(), filters.createdTo()), page, sort).map(DashboardSearchService::untyped);
     }
 
     private Mono<PageResponse<Object>> users(CurrentUser user, DashboardSearchRequest request, PageQuery page) {
         requirePermission(user, Permission.USERS_READ);
-        rejectIfPresent("userId", request.userId(), request);
-        rejectIfPresent("vendorId", request.vendorId(), request);
-        requireStatus(request.status(), USER_STATUSES);
-        return userClient.search(new UserSearchDto(request.q(), request.role(), request.status(), request.from(),
-                request.to(), page.page(), page.size(), request.sort())).map(DashboardSearchService::untyped);
+        DashboardSearchFilters filters = request.filters();
+        rejectIfPresent("userId", filters.userId(), request);
+        rejectIfPresent("vendorId", filters.vendorId(), request);
+        requireStatus(filters.status(), USER_STATUSES);
+        return userClient.search(new UserSearchDto(page.page(), page.size(), request.sort(),
+                new UserSearchDto.Filters(filters.phrase(), filters.status(), filters.role(), filters.createdFrom(),
+                        filters.createdTo()))).map(DashboardSearchService::untyped);
     }
 
     private Mono<PageResponse<Object>> vendors(CurrentUser user, DashboardSearchRequest request, PageQuery page) {
         requirePermission(user, Permission.VENDORS_READ);
-        rejectIfPresent("role", request.role(), request);
-        rejectIfPresent("userId", request.userId(), request);
-        rejectIfPresent("vendorId", request.vendorId(), request);
-        requireStatus(request.status(), VENDOR_STATUSES);
-        return vendorClient.search(new VendorSearchDto(request.q(), request.status(), request.from(), request.to(),
-                page.page(), page.size(), request.sort())).map(DashboardSearchService::untyped);
+        DashboardSearchFilters filters = request.filters();
+        rejectIfPresent("role", filters.role(), request);
+        rejectIfPresent("userId", filters.userId(), request);
+        rejectIfPresent("vendorId", filters.vendorId(), request);
+        requireStatus(filters.status(), VENDOR_STATUSES);
+        return vendorClient.search(new VendorSearchDto(page.page(), page.size(), request.sort(),
+                new VendorSearchDto.Filters(filters.phrase(), filters.status(), filters.createdFrom(),
+                        filters.createdTo()))).map(DashboardSearchService::untyped);
     }
 
     private static <T> PageResponse<Object> untyped(PageResponse<T> page) {
@@ -93,21 +99,22 @@ public class DashboardSearchService {
         }
     }
 
-    private static void requireStatus(String status, List<String> allowed) {
-        if (status != null && !allowed.contains(status)) {
+    private static void requireStatus(List<String> status, List<String> allowed) {
+        if (!allowed.containsAll(status)) {
             throw new ValidationException(STATUS, "must be one of " + allowed, status);
         }
     }
 
-    private static void requireOrdered(DashboardSearchRequest request) {
-        if (request.from() != null && request.to() != null && !request.from().isBefore(request.to())) {
-            throw new ValidationException(TO, "must be after from", request.to());
+    private static void requireOrdered(DashboardSearchFilters filters) {
+        if (filters.createdFrom() != null && filters.createdTo() != null
+                && !filters.createdFrom().isBefore(filters.createdTo())) {
+            throw new ValidationException(TO, "must be after createdFrom", filters.createdTo());
         }
     }
 
     private static void rejectIfPresent(String filter, Object value, DashboardSearchRequest request) {
         if (value != null) {
-            throw new ValidationException(filter, "cannot be used when type is " + request.type(), value);
+            throw new ValidationException("filters." + filter, "cannot be used when type is " + request.type(), value);
         }
     }
 }

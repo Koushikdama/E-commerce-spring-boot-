@@ -20,6 +20,7 @@ import com.shopmcp.order.support.OrderStore;
 import com.shopmcp.order.support.TestData;
 import com.shopmcp.order.web.PageQuery;
 import java.time.Instant;
+import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -90,9 +91,9 @@ class OrderQueryServiceTest {
     @Test
     void readerListsAllOrdersWithEveryFilter() {
         Order order = TestData.confirmedOrder(TestData.OTHER_USER_ID);
-        OrderFilter filter = new OrderFilter(OrderStatus.CONFIRMED, TestData.OTHER_USER_ID, TestData.VENDOR_A,
+        OrderFilter filter = new OrderFilter(List.of(OrderStatus.CONFIRMED), TestData.OTHER_USER_ID, TestData.VENDOR_A,
                 FROM, TO);
-        OrderSearchCriteria criteria = new OrderSearchCriteria(OrderStatus.CONFIRMED, TestData.OTHER_USER_ID,
+        OrderSearchCriteria criteria = new OrderSearchCriteria(List.of(OrderStatus.CONFIRMED), TestData.OTHER_USER_ID,
                 TestData.VENDOR_A, FROM, TO);
         when(store.repository().search(eq(criteria), any(), eq(PAGE))).thenReturn(Flux.just(order));
         when(store.repository().countMatching(criteria)).thenReturn(Mono.just(1L));
@@ -113,9 +114,10 @@ class OrderQueryServiceTest {
     @Test
     void callerWithoutReadListsOnlyOwnOrdersWithTheOwnView() {
         Order order = TestData.pendingOrder(TestData.USER_ID);
-        when(store.repository().findByUser(eq(TestData.USER_ID), eq(OrderStatus.PENDING_PAYMENT), any(), eq(PAGE)))
+        when(store.repository().findByUser(eq(TestData.USER_ID), eq(List.of(OrderStatus.PENDING_PAYMENT)), any(),
+                eq(PAGE)))
                 .thenReturn(Flux.just(order));
-        when(store.repository().countByUser(TestData.USER_ID, OrderStatus.PENDING_PAYMENT))
+        when(store.repository().countByUser(TestData.USER_ID, List.of(OrderStatus.PENDING_PAYMENT)))
                 .thenReturn(Mono.just(1L));
 
         StepVerifier.create(service.list(TestData.user(TestData.USER_ID),

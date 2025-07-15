@@ -23,6 +23,7 @@ import com.shopmcp.order.support.EmulatorFirestore;
 import com.shopmcp.order.support.TestData;
 import com.shopmcp.order.util.Ids;
 import com.shopmcp.order.web.PageQuery;
+import java.util.List;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -68,7 +69,8 @@ class OwnershipEmulatorTest {
         StepVerifier.create(queries.getForUser(userA, orderOfB.getId()))
                 .expectError(OrderNotFoundException.class)
                 .verify();
-        StepVerifier.create(queries.listForUser(userA, null, PageQuery.of(0, 20), OrderQueryService.DEFAULT_SORT))
+        StepVerifier.create(queries.listForUser(userA, List.of(), PageQuery.of(0, 20),
+                        OrderQueryService.DEFAULT_SORT))
                 .assertNext(page -> assertThat(page.content()).isEmpty())
                 .verifyComplete();
         StepVerifier.create(queries.getForUser(userB, orderOfB.getId()))

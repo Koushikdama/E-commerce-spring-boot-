@@ -1,5 +1,6 @@
 package com.shopmcp.order.controller;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
@@ -34,7 +35,7 @@ import reactor.core.publisher.Mono;
 
 class OrderControllerTest extends ControllerTestBase {
 
-    private static final String ORDERS = "/api/orders";
+    private static final String ORDERS = "/api/orders/search";
     private static final String CHECKOUT = "/api/orders/checkout";
     private static final String READ = "orders:read";
     private static final String MANAGE = "orders:manage";
@@ -44,7 +45,8 @@ class OrderControllerTest extends ControllerTestBase {
 
     @Test
     void missingUserIdIsUnauthorized() {
-        webTestClient.get().uri(ORDERS).exchange()
+        webTestClient.post().uri(ORDERS)
+                .bodyValue(Map.of()).exchange()
                 .expectStatus().isUnauthorized()
                 .expectBody().jsonPath("$.code").isEqualTo("UNAUTHORIZED");
     }
@@ -227,8 +229,8 @@ class OrderControllerTest extends ControllerTestBase {
                 eq(OrderFilter.byStatus(OrderStatus.PENDING_PAYMENT)), eq(page), eq(OrderQueryService.DEFAULT_SORT)))
                 .thenReturn(Mono.just(PageResponse.of(List.of(ORDER_MAPPER.toSummary(order)), page, 1)));
 
-        webTestClient.mutateWith(GatewayHeaders.customer(TestData.USER_ID)).get()
-                .uri("/api/orders?status=PENDING_PAYMENT&page=1&size=5")
+        webTestClient.mutateWith(GatewayHeaders.customer(TestData.USER_ID)).post().uri(ORDERS)
+                .bodyValue(Map.of("page", 1, "size", 5, "filters", Map.of("status", List.of("PENDING_PAYMENT"))))
                 .exchange()
                 .expectStatus().isOk()
                 .expectBody()
@@ -237,24 +239,49 @@ class OrderControllerTest extends ControllerTestBase {
     }
 
     @Test
-    void unknownStatusFilterIsInvalid() {
-        webTestClient.mutateWith(GatewayHeaders.customer(TestData.USER_ID)).get().uri("/api/orders?status=LOST")
+    void unknownStatusFilterNamesTheAcceptedValues() {
+        webTestClient.mutateWith(GatewayHeaders.customer(TestData.USER_ID)).post().uri(ORDERS)
+                .bodyValue(Map.of("filters", Map.of("status", List.of("LOST"))))
                 .exchange()
                 .expectStatus().isBadRequest()
-                .expectBody().jsonPath("$.code").isEqualTo("VALIDATION_FAILED");
+                .expectBody()
+                .jsonPath("$.code").isEqualTo("VALIDATION_FAILED")
+                .jsonPath("$.errors[0].field").isEqualTo("filters.status[0]")
+                .jsonPath("$.errors[0].message").value(String.class, message ->
+                        assertThat(message).startsWith("must be one of PENDING_PAYMENT, "));
     }
 
     @Test
     void oversizedPageIsInvalid() {
-        webTestClient.mutateWith(GatewayHeaders.customer(TestData.USER_ID)).get().uri("/api/orders?size=500")
+        webTestClient.mutateWith(GatewayHeaders.customer(TestData.USER_ID)).post().uri(ORDERS)
+                .bodyValue(Map.of("size", 500))
                 .exchange()
                 .expectStatus().isBadRequest()
                 .expectBody().jsonPath("$.code").isEqualTo("VALIDATION_FAILED");
     }
 
     @Test
+    void onlyOneSortFieldIsAccepted() {
+        webTestClient.mutateWith(GatewayHeaders.customer(TestData.USER_ID)).post().uri(ORDERS)
+                .bodyValue(Map.of("sort", List.of(Map.of("field", "createdAt"), Map.of("field", "totalAmount"))))
+                .exchange()
+                .expectStatus().isBadRequest()
+                .expectBody()
+                .jsonPath("$.code").isEqualTo("VALIDATION_FAILED")
+                .jsonPath("$.errors[0].message").isEqualTo("only one sort field is supported");
+    }
+
+    @Test
+    void theOldListAddressIsGone() {
+        webTestClient.mutateWith(GatewayHeaders.customer(TestData.USER_ID)).get().uri("/api/orders")
+                .exchange()
+                .expectStatus().isNotFound();
+    }
+
+    @Test
     void unknownSortFieldIsInvalid() {
-        webTestClient.mutateWith(GatewayHeaders.customer(TestData.USER_ID)).get().uri("/api/orders?sort=userId,asc")
+        webTestClient.mutateWith(GatewayHeaders.customer(TestData.USER_ID)).post().uri(ORDERS)
+                .bodyValue(Map.of("sort", List.of(Map.of("field", "userId", "direction", "ASC"))))
                 .exchange()
                 .expectStatus().isBadRequest()
                 .expectBody().jsonPath("$.code").isEqualTo("VALIDATION_FAILED");
@@ -295,20 +322,16 @@ class OrderControllerTest extends ControllerTestBase {
     void forwardedReadPermissionAndEveryFilterReachTheQueryService() {
         Order order = TestData.confirmedOrder(TestData.OTHER_USER_ID);
         PageQuery page = PageQuery.of(0, 20);
-        OrderFilter filter = new OrderFilter(OrderStatus.CONFIRMED, TestData.OTHER_USER_ID, TestData.VENDOR_A,
+        OrderFilter filter = new OrderFilter(List.of(OrderStatus.CONFIRMED), TestData.OTHER_USER_ID, TestData.VENDOR_A,
                 Instant.parse("2026-10-01T00:00:00Z"), Instant.parse("2026-10-31T23:59:59Z"));
         when(queryService.list(argThat(user -> user.hasPermission(Permission.ORDERS_READ)), eq(filter), eq(page),
                 eq(OrderQueryService.DEFAULT_SORT)))
                 .thenReturn(Mono.just(PageResponse.of(List.of(ORDER_MAPPER.toFullSummary(order)), page, 1)));
 
-        webTestClient.mutateWith(GatewayHeaders.staff(TestData.ADMIN_ID)).get()
-                .uri(builder -> builder.path(ORDERS)
-                        .queryParam("status", "CONFIRMED")
-                        .queryParam("userId", TestData.OTHER_USER_ID)
-                        .queryParam("vendorId", TestData.VENDOR_A)
-                        .queryParam("from", "2026-10-01T00:00:00Z")
-                        .queryParam("to", "2026-10-31T23:59:59Z")
-                        .build())
+        webTestClient.mutateWith(GatewayHeaders.staff(TestData.ADMIN_ID)).post().uri(ORDERS)
+                .bodyValue(Map.of("filters", Map.of("status", List.of("CONFIRMED"), "userId", TestData.OTHER_USER_ID,
+                        "vendorId", TestData.VENDOR_A, "createdFrom", "2026-10-01T00:00:00Z",
+                        "createdTo", "2026-10-31T23:59:59Z")))
                 .headers(GatewayHeaders.permissions(READ))
                 .exchange()
                 .expectStatus().isOk()
@@ -322,7 +345,8 @@ class OrderControllerTest extends ControllerTestBase {
         when(queryService.list(any(), any(), any(), any()))
                 .thenReturn(Mono.just(PageResponse.of(List.of(), PageQuery.of(0, 20), 0)));
 
-        webTestClient.mutateWith(GatewayHeaders.admin(TestData.ADMIN_ID)).get().uri(ORDERS)
+        webTestClient.mutateWith(GatewayHeaders.admin(TestData.ADMIN_ID)).post().uri(ORDERS)
+                .bodyValue(Map.of())
                 .exchange()
                 .expectStatus().isOk();
 
@@ -331,8 +355,9 @@ class OrderControllerTest extends ControllerTestBase {
 
     @Test
     void reversedDateRangeIsInvalid() {
-        webTestClient.mutateWith(GatewayHeaders.admin(TestData.ADMIN_ID)).get()
-                .uri("/api/orders?from=2026-10-31T00:00:00Z&to=2026-10-01T00:00:00Z")
+        webTestClient.mutateWith(GatewayHeaders.admin(TestData.ADMIN_ID)).post().uri(ORDERS)
+                .bodyValue(Map.of("filters", Map.of("createdFrom", "2026-10-31T00:00:00Z", "createdTo",
+                        "2026-10-01T00:00:00Z")))
                 .headers(GatewayHeaders.permissions(READ))
                 .exchange()
                 .expectStatus().isBadRequest()
@@ -343,7 +368,8 @@ class OrderControllerTest extends ControllerTestBase {
 
     @Test
     void malformedDateIsInvalid() {
-        webTestClient.mutateWith(GatewayHeaders.admin(TestData.ADMIN_ID)).get().uri("/api/orders?from=yesterday")
+        webTestClient.mutateWith(GatewayHeaders.admin(TestData.ADMIN_ID)).post().uri(ORDERS)
+                .bodyValue(Map.of("filters", Map.of("createdFrom", "yesterday")))
                 .headers(GatewayHeaders.permissions(READ))
                 .exchange()
                 .expectStatus().isBadRequest()
