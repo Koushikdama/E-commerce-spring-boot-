@@ -8,6 +8,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.matching;
 import static com.github.tomakehurst.wiremock.client.WireMock.notMatching;
 import static com.github.tomakehurst.wiremock.client.WireMock.post;
+import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathMatching;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMockConfig;
@@ -201,27 +202,52 @@ class GatewayEdgeTest {
     }
 
     @Test
-    void plainUserCannotListUsers() {
-        webTestClient.get().uri("/api/users")
+    void plainUserCannotSearchUsersAndIsToldWhy() {
+        webTestClient.post().uri("/api/users/search")
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + USER_TOKEN)
                 .exchange()
                 .expectStatus().isForbidden()
                 .expectBody()
-                .jsonPath("$.code").isEqualTo("FORBIDDEN");
+                .jsonPath("$.code").isEqualTo("FORBIDDEN")
+                .jsonPath("$.detail").isEqualTo("Your role USER is not allowed to do this operation. "
+                        + "It needs the permission users:read.");
+    }
+
+    @Test
+    void searchesNeedTheSamePermissionsAsTheirDetails() {
+        for (String path : List.of("/api/users/search", "/api/roles/search", "/api/reviews/search",
+                "/api/inventory/search", "/api/fulfilments/search", "/api/coupons/search", "/api/payouts/search",
+                "/api/payouts/earnings/search")) {
+            webTestClient.post().uri(path).exchange().expectStatus().isUnauthorized();
+            webTestClient.post().uri(path)
+                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + USER_TOKEN)
+                    .exchange()
+                    .expectStatus().isForbidden();
+        }
+        for (String path : List.of("/api/orders/search", "/api/returns/search", "/api/support/queries/search")) {
+            backend.stubFor(post(urlEqualTo(path)).willReturn(aResponse()
+                    .withHeader(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
+                    .withBody("{\"content\":[]}")));
+            webTestClient.post().uri(path).exchange().expectStatus().isUnauthorized();
+            webTestClient.post().uri(path)
+                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + USER_TOKEN)
+                    .exchange()
+                    .expectStatus().isOk();
+        }
     }
 
     @Test
     void customRolePermissionOpensTheSameEndpointAndIsForwarded() {
-        backend.stubFor(get(urlEqualTo("/api/users")).willReturn(aResponse()
+        backend.stubFor(post(urlEqualTo("/api/users/search")).willReturn(aResponse()
                 .withHeader(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
                 .withBody("{\"content\":[]}")));
 
-        webTestClient.get().uri("/api/users")
+        webTestClient.post().uri("/api/users/search")
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + STAFF_TOKEN)
                 .exchange()
                 .expectStatus().isOk();
 
-        backend.verify(getRequestedFor(urlEqualTo("/api/users"))
+        backend.verify(postRequestedFor(urlEqualTo("/api/users/search"))
                 .withHeader("X-User-Permissions", matching("(.*,)?users:read(,.*)?")));
     }
 
@@ -245,16 +271,16 @@ class GatewayEdgeTest {
 
     @Test
     void adminRoleGetsItsPermissionsFromTheGatewayConfig() {
-        backend.stubFor(get(urlEqualTo("/api/roles")).willReturn(aResponse()
+        backend.stubFor(post(urlEqualTo("/api/roles/search")).willReturn(aResponse()
                 .withHeader(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
                 .withBody("[]")));
 
-        webTestClient.get().uri("/api/roles")
+        webTestClient.post().uri("/api/roles/search")
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + ADMIN_TOKEN)
                 .exchange()
                 .expectStatus().isOk();
 
-        backend.verify(getRequestedFor(urlEqualTo("/api/roles"))
+        backend.verify(postRequestedFor(urlEqualTo("/api/roles/search"))
                 .withHeader("X-User-Permissions", matching("(.*,)?roles:manage(,.*)?"))
                 .withHeader("X-User-Permissions", matching("(.*,)?orders:manage(,.*)?")));
     }
@@ -264,7 +290,9 @@ class GatewayEdgeTest {
         webTestClient.get().uri("/api/unmapped")
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + ADMIN_TOKEN)
                 .exchange()
-                .expectStatus().isForbidden();
+                .expectStatus().isForbidden()
+                .expectBody().jsonPath("$.detail").isEqualTo(
+                        "Your roles ADMIN, USER are not allowed to do this operation.");
         webTestClient.get().uri("/api/unmapped")
                 .exchange()
                 .expectStatus().isUnauthorized();
@@ -344,7 +372,7 @@ class GatewayEdgeTest {
 
     @Test
     void unavailableServiceReturnsFallbackProblem() {
-        webTestClient.get().uri("/api/vendors")
+        webTestClient.post().uri("/api/vendors/search")
                 .exchange()
                 .expectStatus().isEqualTo(503)
                 .expectHeader().valueEquals(HttpHeaders.RETRY_AFTER, "30")

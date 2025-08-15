@@ -1,5 +1,6 @@
 package com.shopmcp.gateway.security;
 
+import com.shopmcp.gateway.access.AccessPolicy;
 import com.shopmcp.gateway.exception.ProblemDetailWriter;
 import com.shopmcp.gateway.session.SessionCheckingJwtConverter;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -22,8 +23,9 @@ public class SecuritySupportConfig {
     }
 
     @Bean
-    ProblemDetailAccessDeniedHandler problemDetailAccessDeniedHandler(ProblemDetailWriter writer) {
-        return new ProblemDetailAccessDeniedHandler(writer);
+    ProblemDetailAccessDeniedHandler problemDetailAccessDeniedHandler(ProblemDetailWriter writer,
+                                                                      AccessPolicy policy) {
+        return new ProblemDetailAccessDeniedHandler(writer, policy);
     }
 
     @Bean

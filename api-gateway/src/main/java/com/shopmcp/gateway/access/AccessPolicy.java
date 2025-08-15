@@ -47,6 +47,10 @@ public class AccessPolicy {
         return Set.copyOf(permissions);
     }
 
+    public List<String> roles(Jwt jwt) {
+        return claim(jwt, ShopClaims.ROLES).stream().sorted().toList();
+    }
+
     private static List<String> claim(Jwt jwt, String name) {
         List<String> values = jwt.getClaimAsStringList(name);
         return values == null ? List.of() : values;
