@@ -2,7 +2,7 @@ package com.shopmcp.user.service;
 
 import com.shopmcp.user.config.UserRulesProperties;
 import com.shopmcp.user.dto.request.CreateRoleRequest;
-import com.shopmcp.user.dto.request.RoleHolderSearchRequest;
+import com.shopmcp.user.dto.request.RoleHolderSearchFilters;
 import com.shopmcp.user.dto.request.RoleSearchFilters;
 import com.shopmcp.user.dto.request.SearchRequest;
 import com.shopmcp.user.dto.request.UpdateRoleRequest;
@@ -197,7 +197,8 @@ public class RoleService {
                 .then();
     }
 
-    public Mono<PageResponse<ManagedUserSummaryResponse>> holders(String roleId, RoleHolderSearchRequest request) {
+    public Mono<PageResponse<ManagedUserSummaryResponse>> holders(String roleId,
+                                                                  SearchRequest<RoleHolderSearchFilters> request) {
         return findRole(roleId).flatMap(role -> userManagementService.holders(role.name(), request));
     }
 

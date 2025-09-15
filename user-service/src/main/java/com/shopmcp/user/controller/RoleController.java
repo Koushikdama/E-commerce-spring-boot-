@@ -2,7 +2,7 @@ package com.shopmcp.user.controller;
 
 import com.shopmcp.user.config.OpenApiConfig;
 import com.shopmcp.user.dto.request.CreateRoleRequest;
-import com.shopmcp.user.dto.request.RoleHolderSearchRequest;
+import com.shopmcp.user.dto.request.RoleHolderSearchFilters;
 import com.shopmcp.user.dto.request.RoleSearchFilters;
 import com.shopmcp.user.dto.request.SearchRequest;
 import com.shopmcp.user.dto.request.UpdateRoleRequest;
@@ -16,12 +16,10 @@ import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import java.net.URI;
-import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -51,7 +49,8 @@ public class RoleController {
     @Operation(summary = "Search roles",
             description = "System and custom roles, by phrase and type. Sorts by name or createdAt.")
     public Mono<PageResponse<RoleResponse>> search(
-            @Valid @RequestBody SearchRequest<RoleSearchFilters> request) {
+            @Valid @RequestBody(required = false) SearchRequest<RoleSearchFilters> body) {
+        SearchRequest<RoleSearchFilters> request = SearchRequest.orEmpty(body);
         return roleService.search(request);
     }
 
@@ -82,10 +81,12 @@ public class RoleController {
         return currentUserResolver.currentUser().flatMap(actor -> roleService.delete(actor, roleId));
     }
 
-    @GetMapping("/{roleId}/users")
+    @PostMapping("/{roleId}/users/search")
     @Operation(summary = "List role holders", description = "Lists the users holding a role.")
-    public Mono<PageResponse<ManagedUserSummaryResponse>> holders(@PathVariable String roleId,
-            @Valid @ParameterObject @ModelAttribute RoleHolderSearchRequest request) {
+    public Mono<PageResponse<ManagedUserSummaryResponse>> searchHolders(
+            @PathVariable String roleId,
+            @Valid @RequestBody(required = false) SearchRequest<RoleHolderSearchFilters> body) {
+        SearchRequest<RoleHolderSearchFilters> request = SearchRequest.orEmpty(body);
         return roleService.holders(roleId, request);
     }
 }

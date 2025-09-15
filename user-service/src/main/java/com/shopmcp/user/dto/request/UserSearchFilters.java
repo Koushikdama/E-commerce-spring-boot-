@@ -3,6 +3,7 @@ package com.shopmcp.user.dto.request;
 import com.shopmcp.user.entity.UserStatus;
 import com.shopmcp.user.validation.ValidationPatterns;
 import com.shopmcp.user.web.EnumSelection;
+import com.shopmcp.user.web.TextFilter;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
@@ -19,6 +20,8 @@ public record UserSearchFilters(
     public static final UserSearchFilters NONE = new UserSearchFilters(null, null, null, null, null);
 
     public UserSearchFilters {
+        phrase = TextFilter.of(phrase);
+        role = TextFilter.of(role);
         status = EnumSelection.of(status);
     }
 

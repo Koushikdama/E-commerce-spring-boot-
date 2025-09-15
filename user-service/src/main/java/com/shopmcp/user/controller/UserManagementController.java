@@ -46,7 +46,8 @@ public class UserManagementController {
     @Operation(summary = "Search users",
             description = "Filters by phrase, role, status and sign-up time. Sorts by createdAt, email or firstName.")
     public Mono<PageResponse<ManagedUserSummaryResponse>> search(
-            @Valid @RequestBody SearchRequest<UserSearchFilters> request) {
+            @Valid @RequestBody(required = false) SearchRequest<UserSearchFilters> body) {
+        SearchRequest<UserSearchFilters> request = SearchRequest.orEmpty(body);
         return userManagementService.search(request);
     }
 

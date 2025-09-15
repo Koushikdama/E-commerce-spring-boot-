@@ -1,7 +1,7 @@
 package com.shopmcp.user.service;
 
 import com.shopmcp.user.client.FirebaseIdentityClient;
-import com.shopmcp.user.dto.request.RoleHolderSearchRequest;
+import com.shopmcp.user.dto.request.RoleHolderSearchFilters;
 import com.shopmcp.user.dto.request.SearchRequest;
 import com.shopmcp.user.dto.request.UpdateUserStatusRequest;
 import com.shopmcp.user.dto.request.UserSearchFilters;
@@ -26,7 +26,6 @@ import com.shopmcp.user.web.PageQuery;
 import com.shopmcp.user.web.SortQuery;
 import java.time.Clock;
 import java.time.Instant;
-import java.util.List;
 import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -70,13 +69,11 @@ public class UserManagementService {
         });
     }
 
-    public Mono<PageResponse<ManagedUserSummaryResponse>> holders(String role, RoleHolderSearchRequest request) {
-        return Mono.defer(() -> {
-            List<UserStatus> status = request.status() == null ? List.of() : List.of(request.status());
-            return find(new UserSearchFilters(null, status, role, null, null),
-                    SortQuery.parse(request.sort(), SORT_FIELDS, DEFAULT_SORT),
-                    PageQuery.of(request.page(), request.size()));
-        });
+    public Mono<PageResponse<ManagedUserSummaryResponse>> holders(String role,
+                                                                  SearchRequest<RoleHolderSearchFilters> request) {
+        return Mono.defer(() -> find(
+                new UserSearchFilters(null, request.filtersOr(RoleHolderSearchFilters.NONE).status(), role, null, null),
+                SortQuery.of(request.sort(), SORT_FIELDS, DEFAULT_SORT), request.pageQuery()));
     }
 
     private Mono<PageResponse<ManagedUserSummaryResponse>> find(UserSearchFilters filters, SortQuery sort,

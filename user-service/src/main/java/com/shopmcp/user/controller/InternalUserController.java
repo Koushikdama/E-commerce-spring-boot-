@@ -54,7 +54,8 @@ public class InternalUserController {
     @PostMapping("/search")
     @Operation(summary = "Search users", description = "Used by the platform dashboard in order-service.")
     public Mono<PageResponse<ManagedUserSummaryResponse>> search(
-            @Valid @RequestBody SearchRequest<UserSearchFilters> request) {
+            @Valid @RequestBody(required = false) SearchRequest<UserSearchFilters> body) {
+        SearchRequest<UserSearchFilters> request = SearchRequest.orEmpty(body);
         return userManagementService.search(request);
     }
 
