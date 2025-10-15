@@ -9,6 +9,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.util.List;
 
+@Schema(example = "{\"page\": 0, \"size\": 20, \"sort\": [], \"filters\": {}}")
 public record SearchRequest<F>(
         @Min(0) @Schema(example = "0") Integer page,
         @Min(1) @Max(100) @Schema(example = "20") Integer size,
@@ -16,7 +17,11 @@ public record SearchRequest<F>(
         @Valid F filters) {
 
     public SearchRequest {
-        sort = sort == null ? List.of() : sort;
+        sort = SortRequest.specified(sort);
+    }
+
+    public static <F> SearchRequest<F> orEmpty(SearchRequest<F> request) {
+        return request == null ? new SearchRequest<>(null, null, null, null) : request;
     }
 
     public PageQuery pageQuery() {

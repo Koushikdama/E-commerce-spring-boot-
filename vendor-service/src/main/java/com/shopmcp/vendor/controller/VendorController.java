@@ -54,7 +54,8 @@ public class VendorController {
                     + "status and application time filters, sorting by createdAt or storeName, and private fields.")
     @SecurityRequirement(name = OpenApiConfig.BEARER_AUTH)
     public Mono<PageResponse<VendorDetailResponse>> search(
-            @Valid @RequestBody SearchRequest<VendorSearchFilters> request) {
+            @Valid @RequestBody(required = false) SearchRequest<VendorSearchFilters> body) {
+        SearchRequest<VendorSearchFilters> request = SearchRequest.orEmpty(body);
         return currentUserResolver.hasPermission(Permission.VENDORS_READ)
                 .flatMap(fullView -> fullView
                         ? vendorModerationService.search(request)

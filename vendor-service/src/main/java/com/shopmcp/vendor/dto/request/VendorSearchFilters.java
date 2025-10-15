@@ -3,6 +3,7 @@ package com.shopmcp.vendor.dto.request;
 import com.shopmcp.vendor.entity.VendorStatus;
 import com.shopmcp.vendor.validation.ValidationPatterns;
 import com.shopmcp.vendor.web.EnumSelection;
+import com.shopmcp.vendor.web.TextFilter;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.time.Instant;
@@ -17,6 +18,7 @@ public record VendorSearchFilters(
     public static final VendorSearchFilters NONE = new VendorSearchFilters(null, null, null, null);
 
     public VendorSearchFilters {
+        phrase = TextFilter.of(phrase);
         status = EnumSelection.of(status);
     }
 

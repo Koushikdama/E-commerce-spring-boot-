@@ -55,7 +55,8 @@ public class InternalVendorController {
     @PostMapping("/search")
     @Operation(summary = "Search vendors", description = "Used by the platform dashboard in order-service")
     public Mono<PageResponse<VendorDetailResponse>> search(
-            @Valid @RequestBody SearchRequest<VendorSearchFilters> request) {
+            @Valid @RequestBody(required = false) SearchRequest<VendorSearchFilters> body) {
+        SearchRequest<VendorSearchFilters> request = SearchRequest.orEmpty(body);
         return vendorModerationService.search(request);
     }
 
