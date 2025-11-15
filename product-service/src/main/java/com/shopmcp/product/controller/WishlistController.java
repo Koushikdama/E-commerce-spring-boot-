@@ -1,6 +1,7 @@
 package com.shopmcp.product.controller;
 
 import com.shopmcp.product.config.OpenApiConfig;
+import com.shopmcp.product.dto.request.PageRequest;
 import com.shopmcp.product.dto.response.PageResponse;
 import com.shopmcp.product.dto.response.WishlistItemResponse;
 import com.shopmcp.product.security.CurrentUserResolver;
@@ -9,14 +10,15 @@ import com.shopmcp.product.web.PageQuery;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
-import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import reactor.core.publisher.Mono;
@@ -37,12 +39,12 @@ public class WishlistController {
         this.currentUserResolver = currentUserResolver;
     }
 
-    @GetMapping
+    @PostMapping("/search")
     @Operation(summary = "My wishlist",
             description = "Newest first. A product no longer for sale keeps its name only, with available false.")
-    public Mono<PageResponse<WishlistItemResponse>> list(@RequestParam(required = false) Integer page,
-                                                         @RequestParam(required = false) Integer size) {
-        PageQuery pageQuery = PageQuery.of(page, size);
+    public Mono<PageResponse<WishlistItemResponse>> search(
+            @Valid @RequestBody(required = false) PageRequest body) {
+        PageQuery pageQuery = PageRequest.toQuery(body);
         return currentUserResolver.currentUser().flatMap(user -> wishlistService.list(user, pageQuery));
     }
 

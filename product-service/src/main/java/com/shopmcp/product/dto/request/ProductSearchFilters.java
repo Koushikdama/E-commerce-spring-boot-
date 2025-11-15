@@ -4,6 +4,7 @@ import com.shopmcp.product.entity.ProductStatus;
 import com.shopmcp.product.validation.ProductConstraints;
 import com.shopmcp.product.validation.ValidPriceRange;
 import com.shopmcp.product.web.EnumSelection;
+import com.shopmcp.product.web.TextFilter;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Digits;
@@ -36,6 +37,9 @@ public record ProductSearchFilters(
             new ProductSearchFilters(null, null, null, null, null, null, null, null, null);
 
     public ProductSearchFilters {
+        phrase = TextFilter.of(phrase);
+        categoryId = TextFilter.of(categoryId);
+        vendorId = TextFilter.of(vendorId);
         scope = scope == null ? SearchScope.CATALOG : scope;
         status = EnumSelection.of(status);
     }

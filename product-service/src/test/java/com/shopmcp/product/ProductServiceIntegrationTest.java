@@ -130,7 +130,7 @@ class ProductServiceIntegrationTest {
                 .expectBody().jsonPath(CODE).isEqualTo("REVIEW_NOT_ALLOWED");
         webTestClient.get().uri(REVIEWS_PATH + "/me", productId).exchange().expectStatus().isUnauthorized();
 
-        webTestClient.get().uri(REVIEWS_PATH, productId).exchange().expectStatus().isOk()
+        webTestClient.post().uri(REVIEWS_PATH + "/search", productId).exchange().expectStatus().isOk()
                 .expectBody()
                 .jsonPath("$.totalElements").isEqualTo(1)
                 .jsonPath("$.content[0].rating").isEqualTo(4)
@@ -180,13 +180,13 @@ class ProductServiceIntegrationTest {
         announceBackInStock(productId);
         awaitBackInStock(productId);
         announceBackInStock(productId);
-        webTestClient.get().uri("/api/wishlist").headers(customer(USER_B)).exchange()
+        webTestClient.post().uri("/api/wishlist/search").headers(customer(USER_B)).exchange()
                 .expectStatus().isOk().expectBody().jsonPath("$.totalElements").isEqualTo(0);
 
         webTestClient.patch().uri(STATUS_PATH, productId).headers(storeManager(USER_A))
                 .contentType(MediaType.APPLICATION_JSON).bodyValue(INACTIVE_BODY).exchange()
                 .expectStatus().isOk();
-        webTestClient.get().uri("/api/wishlist").headers(customer(CUSTOMER)).exchange().expectStatus().isOk()
+        webTestClient.post().uri("/api/wishlist/search").headers(customer(CUSTOMER)).exchange().expectStatus().isOk()
                 .expectBody()
                 .jsonPath("$.totalElements").isEqualTo(1)
                 .jsonPath("$.content[0].productName").isEqualTo("Acme Earbuds")

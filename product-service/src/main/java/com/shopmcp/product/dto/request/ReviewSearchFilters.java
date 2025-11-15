@@ -3,6 +3,7 @@ package com.shopmcp.product.dto.request;
 import com.shopmcp.product.entity.ReviewStatus;
 import com.shopmcp.product.validation.ProductConstraints;
 import com.shopmcp.product.web.EnumSelection;
+import com.shopmcp.product.web.TextFilter;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -19,6 +20,8 @@ public record ReviewSearchFilters(
     public static final ReviewSearchFilters NONE = new ReviewSearchFilters(null, null, null, null);
 
     public ReviewSearchFilters {
+        vendorId = TextFilter.of(vendorId);
+        productId = TextFilter.of(productId);
         status = EnumSelection.of(status);
     }
 }

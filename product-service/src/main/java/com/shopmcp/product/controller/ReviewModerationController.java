@@ -42,7 +42,8 @@ public class ReviewModerationController {
             description = "With reviews:moderate, reviews of every store including the author; otherwise the reviews "
                     + "of the caller's own store. Newest first, hidden ones included.")
     public Mono<PageResponse<ReviewResponse>> search(
-            @Valid @RequestBody SearchRequest<ReviewSearchFilters> request) {
+            @Valid @RequestBody(required = false) SearchRequest<ReviewSearchFilters> body) {
+        SearchRequest<ReviewSearchFilters> request = SearchRequest.orEmpty(body);
         return currentUserResolver.currentUser().flatMap(user -> reviewModerationService.search(user, request));
     }
 

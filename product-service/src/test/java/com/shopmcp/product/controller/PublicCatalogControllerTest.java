@@ -8,10 +8,12 @@ import static com.shopmcp.product.support.TestData.VENDOR_A;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.shopmcp.product.dto.request.ProductSearchFilters;
 import com.shopmcp.product.dto.request.SearchScope;
 import com.shopmcp.product.dto.response.AvailabilityResponse;
 import com.shopmcp.product.dto.response.CategoryResponse;
@@ -178,6 +180,25 @@ class PublicCatalogControllerTest extends ControllerTestSupport {
                 .exchange()
                 .expectStatus().isForbidden();
         verifyNoInteractions(productQueryService);
+    }
+
+    @Test
+    void emptyValuesMeanNoFilter() {
+        when(productQueryService.search(any(), any())).thenReturn(Mono.just(emptyPage()));
+
+        for (String body : List.of("{}", "{\"sort\":[],\"filters\":{}}", "{\"sort\":null,\"filters\":null}",
+                "{\"page\":\"\",\"sort\":[{\"field\":\"\",\"direction\":\"\"}],"
+                        + "\"filters\":{\"scope\":\"\",\"phrase\":\"\","
+                        + "\"status\":[\"\"],\"categoryId\":\"\",\"vendorId\":\"\","
+                        + "\"minPrice\":\"\",\"createdFrom\":\"\"}}")) {
+            webTestClient.post().uri("/api/products/search")
+                    .contentType(MediaType.APPLICATION_JSON).bodyValue(body)
+                    .exchange()
+                    .expectStatus().isOk();
+        }
+        webTestClient.post().uri("/api/products/search").exchange().expectStatus().isOk();
+        verify(productQueryService, times(5)).search(argThat(request -> request.sort().isEmpty()
+                && request.filtersOr(ProductSearchFilters.NONE).equals(ProductSearchFilters.NONE)), any());
     }
 
     @Test

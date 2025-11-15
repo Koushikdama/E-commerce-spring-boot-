@@ -1,7 +1,7 @@
 package com.shopmcp.product.web;
 
-import java.util.EnumSet;
 import java.util.List;
+import java.util.Objects;
 
 public final class EnumSelection {
 
@@ -9,11 +9,14 @@ public final class EnumSelection {
     }
 
     public static <E extends Enum<E>> List<E> of(List<E> values) {
-        if (values == null || values.isEmpty()) {
+        if (values == null) {
             return List.of();
         }
-        EnumSet<E> selected = EnumSet.copyOf(values);
-        boolean everything = EnumSet.complementOf(selected).isEmpty();
-        return everything ? List.of() : List.copyOf(selected);
+        List<E> selected = values.stream().filter(Objects::nonNull).distinct().sorted().toList();
+        return selected.isEmpty() || isEveryValue(selected) ? List.of() : selected;
+    }
+
+    private static <E extends Enum<E>> boolean isEveryValue(List<E> selected) {
+        return selected.size() == selected.getFirst().getDeclaringClass().getEnumConstants().length;
     }
 }

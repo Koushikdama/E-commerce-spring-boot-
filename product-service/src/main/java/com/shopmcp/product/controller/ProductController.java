@@ -41,7 +41,8 @@ public class ProductController {
                     + "sorting. Scope CATALOG is the shop: visible products without the caller's own store, or every "
                     + "product with products:read. Scope MY_STORE is the caller's own store in any status.")
     public Mono<PageResponse<ProductSummaryResponse>> search(
-            @Valid @RequestBody SearchRequest<ProductSearchFilters> request) {
+            @Valid @RequestBody(required = false) SearchRequest<ProductSearchFilters> body) {
+        SearchRequest<ProductSearchFilters> request = SearchRequest.orEmpty(body);
         ProductSearchFilters filters = request.filtersOr(ProductSearchFilters.NONE);
         return catalogViewerResolver.forScope(filters.scope(), filters.vendorId())
                 .flatMap(viewer -> productQueryService.search(request, viewer));
