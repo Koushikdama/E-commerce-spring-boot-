@@ -42,15 +42,14 @@ public class StockMovementRepository {
         if (vendorId != null) {
             query = query.whereEqualTo(StockMovementDocuments.VENDOR_ID, vendorId);
         }
-        if (filter.type() != null) {
-            query = query.whereEqualTo(StockMovementDocuments.TYPE, filter.type().name());
-        }
-        if (filter.from() != null) {
+        query = EnumQueries.whereAny(query, StockMovementDocuments.TYPE, filter.type());
+        if (filter.createdFrom() != null) {
             query = query.whereGreaterThanOrEqualTo(StockMovementDocuments.CREATED_AT,
-                    FirestoreValues.timestamp(filter.from()));
+                    FirestoreValues.timestamp(filter.createdFrom()));
         }
-        if (filter.to() != null) {
-            query = query.whereLessThan(StockMovementDocuments.CREATED_AT, FirestoreValues.timestamp(filter.to()));
+        if (filter.createdTo() != null) {
+            query = query.whereLessThan(StockMovementDocuments.CREATED_AT,
+                    FirestoreValues.timestamp(filter.createdTo()));
         }
         return query;
     }

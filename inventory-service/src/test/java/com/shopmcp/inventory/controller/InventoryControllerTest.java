@@ -257,22 +257,27 @@ class InventoryControllerTest extends ControllerTestBase {
     @Test
     void ownerMovementsValidateTypeRangeAndSort() {
         when(storeContextService.requireStoreId(USER_ID)).thenReturn(Mono.just(VENDOR_ID));
-        MovementFilter filter = new MovementFilter(StockMovementType.RESERVE,
+        MovementFilter filter = new MovementFilter(List.of(StockMovementType.RESERVE),
                 Instant.parse("2026-10-01T00:00:00Z"), Instant.parse("2026-10-15T00:00:00Z"));
         when(stockMovementService.find(OWN_STORE, PRODUCT_A, filter, PageQuery.of(0, 20)))
                 .thenReturn(Mono.just(PageResponse.of(List.of(), PageQuery.of(0, 20), 0)));
 
-        asOwner().get()
-                .uri("/api/inventory/{id}/movements?type=RESERVE&from=2026-10-01T00:00:00Z"
-                        + "&to=2026-10-15T00:00:00Z&sort=createdAt,desc", PRODUCT_A)
+        asOwner().post().uri("/api/inventory/{id}/movements/search", PRODUCT_A)
+                .bodyValue(Map.of("sort", List.of(Map.of("field", "createdAt", "direction", "DESC")),
+                        "filters", Map.of("type", List.of("RESERVE"), "createdFrom", "2026-10-01T00:00:00Z",
+                                "createdTo", "2026-10-15T00:00:00Z")))
                 .exchange()
                 .expectStatus().isOk()
                 .expectBody().jsonPath("$.totalElements").isEqualTo(0);
 
-        for (String query : List.of("type=SOLD", "from=2026-10-15T00:00:00Z&to=2026-10-01T00:00:00Z",
-                "from=yesterday", "sort=createdAt,asc", "sort=type,desc")) {
-            asOwner().get()
-                    .uri("/api/inventory/" + PRODUCT_A + "/movements?" + query)
+        for (Map<String, Object> body : List.<Map<String, Object>>of(
+                Map.of("filters", Map.of("type", List.of("SOLD"))),
+                Map.of("filters", Map.of("createdFrom", "2026-10-15T00:00:00Z", "createdTo", "2026-10-01T00:00:00Z")),
+                Map.of("filters", Map.of("createdFrom", "yesterday")),
+                Map.of("sort", List.of(Map.of("field", "createdAt", "direction", "ASC"))),
+                Map.of("sort", List.of(Map.of("field", "type", "direction", "DESC"))))) {
+            asOwner().post().uri("/api/inventory/{id}/movements/search", PRODUCT_A)
+                    .bodyValue(body)
                     .exchange()
                     .expectStatus().isEqualTo(HttpStatus.BAD_REQUEST)
                     .expectBody().jsonPath("$.code").isEqualTo("VALIDATION_FAILED");
@@ -285,8 +290,8 @@ class InventoryControllerTest extends ControllerTestBase {
         when(stockMovementService.find(eq(ALL_STORES), eq(PRODUCT_A), any(), any()))
                 .thenReturn(Mono.error(new InventoryNotFoundException(PRODUCT_A)));
 
-        asStaff().get()
-                .uri("/api/inventory/{id}/movements", PRODUCT_A)
+        asStaff().post()
+                .uri("/api/inventory/{id}/movements/search", PRODUCT_A)
                 .exchange()
                 .expectStatus().isNotFound()
                 .expectBody().jsonPath("$.code").isEqualTo("INVENTORY_NOT_FOUND");

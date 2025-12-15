@@ -343,7 +343,7 @@ class InventoryEmulatorTest {
         asStoreOwner(vendorUserB).get().uri("/api/inventory/{productId}", productId).exchange()
                 .expectStatus().isNotFound()
                 .expectBody().jsonPath("$.code").isEqualTo("INVENTORY_NOT_FOUND");
-        asStoreOwner(vendorUserB).get().uri("/api/inventory/{productId}/movements", productId).exchange()
+        asStoreOwner(vendorUserB).post().uri("/api/inventory/{productId}/movements/search", productId).exchange()
                 .expectStatus().isNotFound();
         asStoreOwner(vendorUserB).post().uri("/api/inventory/{productId}/restock", productId)
                 .bodyValue(Map.of("quantity", 5)).exchange()
@@ -372,7 +372,7 @@ class InventoryEmulatorTest {
         asInventoryReader().get().uri("/api/inventory/{productId}", productId).exchange()
                 .expectStatus().isOk()
                 .expectBody().jsonPath("$.vendorId").isEqualTo(vendorA);
-        asInventoryReader().get().uri("/api/inventory/{productId}/movements", productId).exchange()
+        asInventoryReader().post().uri("/api/inventory/{productId}/movements/search", productId).exchange()
                 .expectStatus().isOk()
                 .expectBody().jsonPath("$.totalElements").isEqualTo(1);
         asInventoryReader().post().uri("/api/inventory/search")
@@ -413,19 +413,24 @@ class InventoryEmulatorTest {
                 .expectBody().jsonPath("$.lowStockThreshold").isEqualTo(20).jsonPath("$.lowStock").isEqualTo(true);
         awaitLowStockNotifications(productId, 2);
 
-        asStoreOwner(vendorUserA).get()
-                .uri("/api/inventory/{productId}/movements?type=ADJUSTMENT", productId).exchange()
+        asStoreOwner(vendorUserA).post()
+                .uri("/api/inventory/{productId}/movements/search", productId)
+                .bodyValue(Map.of("filters", Map.of("type", List.of("ADJUSTMENT")))).exchange()
                 .expectStatus().isOk()
                 .expectBody()
                 .jsonPath("$.totalElements").isEqualTo(2)
                 .jsonPath("$.content[0].quantityDelta").isEqualTo(-1)
                 .jsonPath("$.content[0].note").isEqualTo("One more damaged")
                 .jsonPath("$.content[0].performedBy").isEqualTo(vendorUserA);
-        asInventoryReader().get().uri("/api/inventory/{productId}/movements", productId).exchange()
+        asInventoryReader().post().uri("/api/inventory/{productId}/movements/search", productId).exchange()
                 .expectStatus().isOk()
                 .expectBody()
                 .jsonPath("$.totalElements").isEqualTo(4)
                 .jsonPath("$.content[3].type").isEqualTo("INITIAL");
+        asInventoryReader().post().uri("/api/inventory/{productId}/movements/search", productId)
+                .bodyValue(Map.of("filters", Map.of("type", List.of("ADJUSTMENT", "INITIAL")))).exchange()
+                .expectStatus().isOk()
+                .expectBody().jsonPath("$.totalElements").isEqualTo(3);
         asInventoryReader().post().uri("/api/inventory/search")
                 .bodyValue(Map.of("filters", Map.of("lowStockOnly", true, "vendorId", vendorA))).exchange()
                 .expectStatus().isOk()

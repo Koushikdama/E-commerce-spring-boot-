@@ -18,7 +18,7 @@ class OpenApiTest extends ControllerTestBase {
                 .jsonPath("$.paths['/api/inventory/{productId}/restock']").exists()
                 .jsonPath("$.paths['/api/inventory/{productId}/adjust']").exists()
                 .jsonPath("$.paths['/api/inventory/{productId}/threshold']").exists()
-                .jsonPath("$.paths['/api/inventory/{productId}/movements']").exists()
+                .jsonPath("$.paths['/api/inventory/{productId}/movements/search']").exists()
                 .jsonPath("$.components.securitySchemes.bearerAuth.scheme").isEqualTo("bearer");
     }
 

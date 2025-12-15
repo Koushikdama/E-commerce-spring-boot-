@@ -30,7 +30,6 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import reactor.core.publisher.Mono;
 
@@ -62,7 +61,8 @@ public class InventoryController {
             description = READ_RULE + " The vendorId filter applies only to inventory:read callers. Sorts by "
                     + "updatedAt, createdAt or availableQuantity.")
     public Mono<PageResponse<InventoryResponse>> search(
-            @Valid @RequestBody SearchRequest<InventorySearchFilters> request) {
+            @Valid @RequestBody(required = false) SearchRequest<InventorySearchFilters> body) {
+        SearchRequest<InventorySearchFilters> request = SearchRequest.orEmpty(body);
         return Mono.defer(() -> {
             InventorySearchFilters filters = request.filtersOr(InventorySearchFilters.NONE);
             PageQuery page = request.pageQuery();
@@ -79,20 +79,16 @@ public class InventoryController {
         return accessService.readScope().flatMap(scope -> inventoryService.get(scope, productId));
     }
 
-    @GetMapping("/{productId}/movements")
+    @PostMapping("/{productId}/movements/search")
     @Operation(summary = "Stock movement history of one product", description = READ_RULE)
-    public Mono<PageResponse<StockMovementResponse>> movements(
+    public Mono<PageResponse<StockMovementResponse>> searchMovements(
             @PathVariable @UUID String productId,
-            @RequestParam(required = false) String type,
-            @RequestParam(required = false) String from,
-            @RequestParam(required = false) String to,
-            @RequestParam(required = false) Integer page,
-            @RequestParam(required = false) Integer size,
-            @RequestParam(required = false) String sort) {
+            @Valid @RequestBody(required = false) SearchRequest<MovementFilter> body) {
         return Mono.defer(() -> {
-            MovementSort.requireFixed(sort);
-            MovementFilter filter = MovementFilter.parse(type, from, to);
-            PageQuery pageQuery = PageQuery.of(page, size);
+            SearchRequest<MovementFilter> request = SearchRequest.orEmpty(body);
+            MovementSort.requireFixed(request.sort());
+            MovementFilter filter = request.filtersOr(MovementFilter.NONE);
+            PageQuery pageQuery = request.pageQuery();
             return accessService.readScope()
                     .flatMap(scope -> stockMovementService.find(scope, productId, filter, pageQuery));
         });
