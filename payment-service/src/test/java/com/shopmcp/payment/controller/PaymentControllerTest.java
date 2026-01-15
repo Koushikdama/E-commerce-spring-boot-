@@ -198,16 +198,20 @@ class PaymentControllerTest {
     }
 
     @Test
-    void ownListRequiresTheOrderId() {
+    void ownListWithoutAnOrderShowsEveryOwnPayment() {
+        when(queryService.findOwn(PaymentFixtures.USER_A, new PageQuery(0, 20)))
+                .thenReturn(Mono.just(PageResponse.of(
+                        List.of(mapper.toOwnResponse(PaymentFixtures.succeededPayment(), List.of())), 0, 20, 1)));
+
         asUser(PaymentFixtures.USER_A, READ_OWN)
                 .post().uri(LIST_URI)
-                .bodyValue(Map.of())
+                .bodyValue(Map.of("filters", Map.of("orderId", "")))
                 .exchange()
-                .expectStatus().isBadRequest()
+                .expectStatus().isOk()
                 .expectBody()
-                .jsonPath("$.code").isEqualTo("VALIDATION_FAILED")
-                .jsonPath("$.errors[0].field").isEqualTo("filters.orderId");
-        verifyNoInteractions(queryService);
+                .jsonPath("$.totalElements").isEqualTo(1)
+                .jsonPath("$.content[0].userId").doesNotExist();
+        verify(queryService, never()).search(any());
     }
 
     @Test

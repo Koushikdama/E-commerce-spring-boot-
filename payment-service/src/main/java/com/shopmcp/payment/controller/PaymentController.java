@@ -5,7 +5,6 @@ import com.shopmcp.payment.dto.request.PaymentSearchFilters;
 import com.shopmcp.payment.dto.request.SearchRequest;
 import com.shopmcp.payment.dto.response.PageResponse;
 import com.shopmcp.payment.dto.response.PaymentResponse;
-import com.shopmcp.payment.exception.ValidationException;
 import com.shopmcp.payment.security.CurrentUserResolver;
 import com.shopmcp.payment.security.Permission;
 import com.shopmcp.payment.service.PaymentQueryService;
@@ -30,8 +29,6 @@ import reactor.core.publisher.Mono;
 @SecurityRequirement(name = OpenApiConfig.BEARER_AUTH)
 public class PaymentController {
 
-    private static final String ORDER_ID = "filters.orderId";
-    private static final String ORDER_ID_REQUIRED = "must not be blank";
 
     private final PaymentQueryService queryService;
     private final CurrentUserResolver currentUserResolver;
@@ -44,13 +41,14 @@ public class PaymentController {
     @PostMapping("/search")
     @Operation(summary = "Search payments",
             description = "With payments:read: the payment ledger with status, order, user and date range filters, "
-                    + "paged and sorted. Otherwise: the caller's payment attempts for one order (orderId required), "
-                    + "newest first, paged; the other filters and sort are ignored.")
+                    + "paged and sorted. Otherwise: the caller's own payments, all or of one order (orderId), newest "
+                    + "first, paged; the other filters and sort are ignored.")
     @ApiResponse(responseCode = "200", description = "A page of payments, possibly empty")
     @ApiResponse(responseCode = "400", description = "VALIDATION_FAILED")
     @ApiResponse(responseCode = "401", description = "UNAUTHORIZED")
     public Mono<PageResponse<PaymentResponse>> search(
-            @Valid @RequestBody SearchRequest<PaymentSearchFilters> request) {
+            @Valid @RequestBody(required = false) SearchRequest<PaymentSearchFilters> body) {
+        SearchRequest<PaymentSearchFilters> request = SearchRequest.orEmpty(body);
         return currentUserResolver.currentUser()
                 .flatMap(user -> user.hasPermission(Permission.PAYMENTS_READ)
                         ? queryService.search(request)
@@ -76,7 +74,7 @@ public class PaymentController {
     private Mono<PageResponse<PaymentResponse>> listOwn(String userId, SearchRequest<PaymentSearchFilters> request) {
         String orderId = request.filtersOr(PaymentSearchFilters.NONE).orderId();
         if (orderId == null) {
-            return Mono.error(() -> new ValidationException(ORDER_ID, ORDER_ID_REQUIRED, null));
+            return queryService.findOwn(userId, request.pageQuery());
         }
         return queryService.findOwnByOrder(userId, orderId, request.pageQuery());
     }

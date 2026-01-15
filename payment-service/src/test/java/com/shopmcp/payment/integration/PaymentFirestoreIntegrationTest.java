@@ -319,8 +319,13 @@ class PaymentFirestoreIntegrationTest {
         search(Map.of("filters", Map.of("userId", userId, "createdTo", before)), SUPPORT_CALLER).expectStatus().isOk()
                 .expectBody().jsonPath("$.totalElements").isEqualTo(0);
 
-        search(Map.of("filters", Map.of("userId", userId)), USER_A_CALLER).expectStatus().isBadRequest()
-                .expectBody().jsonPath("$.errors[0].field").isEqualTo("filters.orderId");
+        search(Map.of("filters", Map.of("userId", userId)), new Caller(userId, List.of("USER"),
+                List.of("payments:read:own"))).expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.totalElements").isEqualTo(3)
+                .jsonPath("$.content[0].userId").doesNotExist();
+        search(Map.of("filters", Map.of("userId", userId)), USER_B_CALLER).expectStatus().isOk()
+                .expectBody().jsonPath("$.content[?(@.orderId == '" + userId + "')]").isEmpty();
     }
 
     private String chargeId(String orderId, String userId, String amount, String instrument) {

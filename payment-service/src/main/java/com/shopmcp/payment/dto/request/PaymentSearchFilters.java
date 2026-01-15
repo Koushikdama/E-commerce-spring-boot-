@@ -3,6 +3,7 @@ package com.shopmcp.payment.dto.request;
 import com.shopmcp.payment.entity.PaymentStatus;
 import com.shopmcp.payment.validation.ValidationPatterns;
 import com.shopmcp.payment.web.EnumSelection;
+import com.shopmcp.payment.web.TextFilter;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.NotNull;
@@ -20,6 +21,8 @@ public record PaymentSearchFilters(
     public static final PaymentSearchFilters NONE = new PaymentSearchFilters(null, null, null, null, null);
 
     public PaymentSearchFilters {
+        orderId = TextFilter.of(orderId);
+        userId = TextFilter.of(userId);
         status = EnumSelection.of(status);
     }
 

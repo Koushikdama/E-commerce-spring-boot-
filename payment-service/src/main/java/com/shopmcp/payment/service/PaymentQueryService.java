@@ -17,6 +17,7 @@ import com.shopmcp.payment.web.SortQuery;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BiFunction;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Mono;
@@ -55,6 +56,11 @@ public class PaymentQueryService {
                 });
     }
 
+    public Mono<PageResponse<PaymentResponse>> findOwn(String userId, PageQuery pageQuery) {
+        PaymentSearchCriteria criteria = new PaymentSearchCriteria(List.of(), null, userId, null, null);
+        return page(criteria, DEFAULT_SORT, pageQuery, mapper::toOwnResponse);
+    }
+
     public Mono<PaymentResponse> findOwnById(String userId, String paymentId) {
         return withRefunds(paymentRepository.findByIdAndUserId(paymentId, userId), paymentId)
                 .map(found -> mapper.toOwnResponse(found.getT1(), found.getT2()));
@@ -72,13 +78,19 @@ public class PaymentQueryService {
             SortQuery sort = SortQuery.of(request.sort(), SORT_FIELDS, DEFAULT_SORT);
             PaymentSearchCriteria criteria = new PaymentSearchCriteria(filters.status(), filters.orderId(),
                     filters.userId(), filters.createdFrom(), filters.createdTo());
-            return Mono.zip(queryRepository.search(criteria, sort, pageQuery).collectList(),
-                            queryRepository.count(criteria))
-                    .flatMap(pageAndTotal -> refundsByPayment(pageAndTotal.getT1())
-                            .map(refunds -> PageResponse.of(pageAndTotal.getT1().stream()
-                                    .map(payment -> mapper.toResponse(payment, refundsOf(refunds, payment)))
-                                    .toList(), pageQuery, pageAndTotal.getT2())));
+            return page(criteria, sort, pageQuery, mapper::toResponse);
         });
+    }
+
+    private Mono<PageResponse<PaymentResponse>> page(PaymentSearchCriteria criteria, SortQuery sort,
+                                                     PageQuery pageQuery,
+                                                     BiFunction<Payment, List<Refund>, PaymentResponse> view) {
+        return Mono.zip(queryRepository.search(criteria, sort, pageQuery).collectList(),
+                        queryRepository.count(criteria))
+                .flatMap(pageAndTotal -> refundsByPayment(pageAndTotal.getT1())
+                        .map(refunds -> PageResponse.of(pageAndTotal.getT1().stream()
+                                .map(payment -> view.apply(payment, refundsOf(refunds, payment)))
+                                .toList(), pageQuery, pageAndTotal.getT2())));
     }
 
     private Mono<Tuple2<Payment, List<Refund>>> withRefunds(Mono<Payment> payment, String paymentId) {
