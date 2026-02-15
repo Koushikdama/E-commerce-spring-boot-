@@ -10,6 +10,7 @@ import com.shopmcp.notification.security.GatewayTestHeaders;
 import com.shopmcp.notification.util.Ids;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
@@ -62,7 +63,8 @@ class NotificationApiEmulatorTest {
         });
         awaitInbox(userB, 1);
 
-        webTestClient.get().uri("/api/notifications?page=0&size=1")
+        webTestClient.post().uri("/api/notifications/search")
+                .bodyValue(Map.of("page", 0, "size", 1))
                 .headers(as(userA))
                 .exchange()
                 .expectStatus().isOk()
@@ -128,7 +130,8 @@ class NotificationApiEmulatorTest {
                 .expectBody().jsonPath("$.updated").isEqualTo(0);
         unreadCount(userA, 0);
         unreadCount(userB, 1);
-        webTestClient.get().uri("/api/notifications?unreadOnly=true")
+        webTestClient.post().uri("/api/notifications/search")
+                .bodyValue(Map.of("filters", Map.of("unreadOnly", true)))
                 .headers(as(userA))
                 .exchange()
                 .expectStatus().isOk()
@@ -198,7 +201,7 @@ class NotificationApiEmulatorTest {
     }
 
     private List<NotificationResponse> inbox(String userId) {
-        return webTestClient.get().uri("/api/notifications")
+        return webTestClient.post().uri("/api/notifications/search")
                 .headers(as(userId))
                 .exchange()
                 .expectStatus().isOk()

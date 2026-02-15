@@ -24,6 +24,7 @@ import com.shopmcp.notification.service.NotificationService;
 import com.shopmcp.notification.web.PageQuery;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webflux.test.autoconfigure.WebFluxTest;
@@ -53,7 +54,8 @@ class NotificationControllerTest {
 
     @Test
     void listWithoutUserIsUnauthorized() {
-        webTestClient.get().uri("/api/notifications")
+        webTestClient.post().uri("/api/notifications/search")
+                .bodyValue(Map.of())
                 .exchange()
                 .expectStatus().isUnauthorized()
                 .expectHeader().contentType(MediaType.APPLICATION_PROBLEM_JSON)
@@ -65,7 +67,8 @@ class NotificationControllerTest {
         when(notificationService.list(eq(USER_ID), eq(true), eq(PageQuery.of(0, 10))))
                 .thenReturn(Mono.just(PageResponse.of(List.of(response(false)), 0, 10, 1)));
 
-        webTestClient.get().uri("/api/notifications?unreadOnly=true&page=0&size=10")
+        webTestClient.post().uri("/api/notifications/search")
+                .bodyValue(Map.of("page", 0, "size", 10, "filters", Map.of("unreadOnly", true)))
                 .headers(user())
                 .exchange()
                 .expectStatus().isOk()
@@ -83,7 +86,7 @@ class NotificationControllerTest {
         when(notificationService.list(USER_ID, false, PageQuery.of(0, 20)))
                 .thenReturn(Mono.just(PageResponse.of(List.of(), 0, 20, 0)));
 
-        webTestClient.get().uri("/api/notifications")
+        webTestClient.post().uri("/api/notifications/search")
                 .headers(user())
                 .exchange()
                 .expectStatus().isOk()
@@ -92,7 +95,8 @@ class NotificationControllerTest {
 
     @Test
     void listRejectsOversizedPage() {
-        webTestClient.get().uri("/api/notifications?size=101")
+        webTestClient.post().uri("/api/notifications/search")
+                .bodyValue(Map.of("size", 101))
                 .headers(user())
                 .exchange()
                 .expectStatus().isBadRequest()
@@ -103,7 +107,8 @@ class NotificationControllerTest {
 
     @Test
     void listRejectsNegativePage() {
-        webTestClient.get().uri("/api/notifications?page=-1")
+        webTestClient.post().uri("/api/notifications/search")
+                .bodyValue(Map.of("page", -1))
                 .headers(user())
                 .exchange()
                 .expectStatus().isBadRequest()
@@ -112,11 +117,12 @@ class NotificationControllerTest {
 
     @Test
     void listRejectsNonBooleanUnreadOnly() {
-        webTestClient.get().uri("/api/notifications?unreadOnly=maybe")
+        webTestClient.post().uri("/api/notifications/search")
+                .bodyValue(Map.of("filters", Map.of("unreadOnly", "maybe")))
                 .headers(user())
                 .exchange()
                 .expectStatus().isBadRequest()
-                .expectBody().jsonPath("$.code").isEqualTo("VALIDATION_FAILED");
+                .expectBody().jsonPath("$.code").isEqualTo("MALFORMED_REQUEST");
     }
 
     @Test
