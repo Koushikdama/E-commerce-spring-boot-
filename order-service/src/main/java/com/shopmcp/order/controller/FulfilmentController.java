@@ -46,7 +46,8 @@ public class FulfilmentController {
                     + "filtered by vendorId, orderId, status and placement time, including the buyer; "
                     + "otherwise only the lines of the caller's own shop.")
     public Mono<PageResponse<FulfilmentResponse>> search(
-            @Valid @RequestBody SearchRequest<FulfilmentSearchFilters> request) {
+            @Valid @RequestBody(required = false) SearchRequest<FulfilmentSearchFilters> body) {
+        SearchRequest<FulfilmentSearchFilters> request = SearchRequest.orEmpty(body);
         FulfilmentSearchFilters filters = request.filtersOr(FulfilmentSearchFilters.NONE);
         QueryParams.requireOrdered(filters.placedFrom(), filters.placedTo(), PLACED_TO);
         SortQuery.requireNewestFirst(request.sort(), "placedAt");

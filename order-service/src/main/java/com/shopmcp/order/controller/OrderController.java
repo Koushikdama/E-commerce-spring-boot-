@@ -90,7 +90,8 @@ public class OrderController {
             description = "With orders:read, searches all orders by status, user, vendor and creation time; "
                     + "otherwise the caller's own orders by status. Sorts by createdAt or totalAmount.")
     public Mono<PageResponse<OrderSummaryResponse>> search(
-            @Valid @RequestBody SearchRequest<OrderSearchFilters> request) {
+            @Valid @RequestBody(required = false) SearchRequest<OrderSearchFilters> body) {
+        SearchRequest<OrderSearchFilters> request = SearchRequest.orEmpty(body);
         OrderSearchFilters filters = request.filtersOr(OrderSearchFilters.NONE);
         QueryParams.requireOrdered(filters.createdFrom(), filters.createdTo(), CREATED_TO);
         OrderFilter filter = new OrderFilter(filters.status(), filters.userId(), filters.vendorId(),

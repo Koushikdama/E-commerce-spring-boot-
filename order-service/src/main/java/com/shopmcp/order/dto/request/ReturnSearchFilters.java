@@ -4,6 +4,7 @@ import com.shopmcp.order.entity.ReturnStatus;
 import com.shopmcp.order.service.ReturnScope;
 import com.shopmcp.order.validation.RequestPatterns;
 import com.shopmcp.order.web.EnumSelection;
+import com.shopmcp.order.web.TextFilter;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
@@ -18,6 +19,7 @@ public record ReturnSearchFilters(
     public static final ReturnSearchFilters NONE = new ReturnSearchFilters(null, null, null);
 
     public ReturnSearchFilters {
+        vendorId = TextFilter.of(vendorId);
         scope = scope == null ? ReturnScope.MINE : scope;
         status = EnumSelection.of(status);
     }

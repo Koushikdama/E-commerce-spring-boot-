@@ -1,6 +1,7 @@
 package com.shopmcp.order.dto.request;
 
 import com.shopmcp.order.validation.RequestPatterns;
+import com.shopmcp.order.web.TextFilter;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
@@ -23,6 +24,11 @@ public record DashboardSearchFilters(
             new DashboardSearchFilters(null, null, null, null, null, null, null);
 
     public DashboardSearchFilters {
-        status = status == null ? List.of() : status;
+        phrase = TextFilter.of(phrase);
+        role = TextFilter.of(role);
+        userId = TextFilter.of(userId);
+        vendorId = TextFilter.of(vendorId);
+        status = status == null ? List.of()
+                : status.stream().filter(value -> TextFilter.of(value) != null).toList();
     }
 }

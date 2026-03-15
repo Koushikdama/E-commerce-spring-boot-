@@ -55,7 +55,8 @@ public class CouponController {
     @PostMapping("/search")
     @Operation(summary = "Search coupons", description = "Newest first, optionally only active or inactive ones.")
     public Mono<PageResponse<CouponResponse>> search(
-            @Valid @RequestBody SearchRequest<CouponSearchFilters> request) {
+            @Valid @RequestBody(required = false) SearchRequest<CouponSearchFilters> body) {
+        SearchRequest<CouponSearchFilters> request = SearchRequest.orEmpty(body);
         SortQuery.requireNewestFirst(request.sort(), "createdAt");
         return couponService.list(request.filtersOr(CouponSearchFilters.NONE).active(), request.pageQuery());
     }

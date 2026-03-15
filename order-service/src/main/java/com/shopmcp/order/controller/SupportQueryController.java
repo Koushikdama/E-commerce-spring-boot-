@@ -55,7 +55,8 @@ public class SupportQueryController {
             description = "Newest first. With support:manage, every query, also filtered by userId; otherwise the "
                     + "caller's own.")
     public Mono<PageResponse<SupportQueryResponse>> search(
-            @Valid @RequestBody SearchRequest<SupportQuerySearchFilters> request) {
+            @Valid @RequestBody(required = false) SearchRequest<SupportQuerySearchFilters> body) {
+        SearchRequest<SupportQuerySearchFilters> request = SearchRequest.orEmpty(body);
         SupportQuerySearchFilters filters = request.filtersOr(SupportQuerySearchFilters.NONE);
         SortQuery.requireNewestFirst(request.sort(), "createdAt");
         PageQuery page = request.pageQuery();

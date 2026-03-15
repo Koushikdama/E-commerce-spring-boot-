@@ -4,6 +4,7 @@ import com.shopmcp.order.entity.SupportQueryStatus;
 import com.shopmcp.order.entity.SupportQueryType;
 import com.shopmcp.order.validation.RequestPatterns;
 import com.shopmcp.order.web.EnumSelection;
+import com.shopmcp.order.web.TextFilter;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
@@ -18,6 +19,7 @@ public record SupportQuerySearchFilters(
     public static final SupportQuerySearchFilters NONE = new SupportQuerySearchFilters(null, null, null);
 
     public SupportQuerySearchFilters {
+        userId = TextFilter.of(userId);
         type = EnumSelection.of(type);
         status = EnumSelection.of(status);
     }

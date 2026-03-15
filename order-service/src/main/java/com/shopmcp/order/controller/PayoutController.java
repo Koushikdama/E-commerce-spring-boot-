@@ -3,6 +3,7 @@ package com.shopmcp.order.controller;
 import com.shopmcp.order.config.OpenApiConfig;
 import com.shopmcp.order.dto.request.CreatePayoutRequest;
 import com.shopmcp.order.dto.request.EarningSearchFilters;
+import com.shopmcp.order.dto.request.PageRequest;
 import com.shopmcp.order.dto.request.PayoutSearchFilters;
 import com.shopmcp.order.dto.request.SearchRequest;
 import com.shopmcp.order.dto.response.BalanceResponse;
@@ -23,7 +24,6 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import reactor.core.publisher.Mono;
@@ -51,11 +51,11 @@ public class PayoutController {
         return currentUserResolver.currentUser().flatMap(payoutService::ownBalance);
     }
 
-    @GetMapping("/balances")
+    @PostMapping("/balances/search")
     @Operation(summary = "Balances of all stores", description = "Highest unpaid amount first.")
-    public Mono<PageResponse<BalanceResponse>> balances(@RequestParam(required = false) Integer page,
-                                                        @RequestParam(required = false) Integer size) {
-        return payoutService.balances(PageQuery.of(page, size));
+    public Mono<PageResponse<BalanceResponse>> searchBalances(
+            @Valid @RequestBody(required = false) PageRequest body) {
+        return payoutService.balances(PageRequest.toQuery(body));
     }
 
     @PostMapping("/earnings/search")
@@ -63,7 +63,8 @@ public class PayoutController {
             description = "One line per delivered item, newest first. With payouts:read, every shop; otherwise the "
                     + "caller's own.")
     public Mono<PageResponse<EarningResponse>> searchEarnings(
-            @Valid @RequestBody SearchRequest<EarningSearchFilters> request) {
+            @Valid @RequestBody(required = false) SearchRequest<EarningSearchFilters> body) {
+        SearchRequest<EarningSearchFilters> request = SearchRequest.orEmpty(body);
         EarningSearchFilters filters = request.filtersOr(EarningSearchFilters.NONE);
         SortQuery.requireNewestFirst(request.sort(), CREATED_AT);
         PageQuery page = request.pageQuery();
@@ -75,7 +76,8 @@ public class PayoutController {
     @Operation(summary = "Search payouts",
             description = "Newest first. With payouts:read, every shop; otherwise the caller's own.")
     public Mono<PageResponse<PayoutResponse>> search(
-            @Valid @RequestBody SearchRequest<PayoutSearchFilters> request) {
+            @Valid @RequestBody(required = false) SearchRequest<PayoutSearchFilters> body) {
+        SearchRequest<PayoutSearchFilters> request = SearchRequest.orEmpty(body);
         String vendorId = request.filtersOr(PayoutSearchFilters.NONE).vendorId();
         SortQuery.requireNewestFirst(request.sort(), CREATED_AT);
         PageQuery page = request.pageQuery();

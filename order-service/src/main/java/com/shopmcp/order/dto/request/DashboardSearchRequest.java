@@ -8,6 +8,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.util.List;
 
+@Schema(example = "{\"type\": \"ORDERS\", \"page\": 0, \"size\": 20, \"sort\": [], \"filters\": {}}")
 public record DashboardSearchRequest(
         @NotNull DashboardSearchType type,
         @Min(0) @Schema(example = "0") Integer page,
@@ -16,7 +17,7 @@ public record DashboardSearchRequest(
         @Valid DashboardSearchFilters filters) {
 
     public DashboardSearchRequest {
-        sort = sort == null ? List.of() : sort;
+        sort = SortRequest.specified(sort);
         filters = filters == null ? DashboardSearchFilters.NONE : filters;
     }
 }

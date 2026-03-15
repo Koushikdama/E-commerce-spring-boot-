@@ -57,7 +57,8 @@ public class ReturnController {
             description = "Newest first. scope MINE (default) is the caller's own returns, MY_STORE those of the "
                     + "caller's shop, ALL every return and needs orders:read. vendorId only filters scope ALL.")
     public Mono<PageResponse<ReturnResponse>> search(
-            @Valid @RequestBody SearchRequest<ReturnSearchFilters> request) {
+            @Valid @RequestBody(required = false) SearchRequest<ReturnSearchFilters> body) {
+        SearchRequest<ReturnSearchFilters> request = SearchRequest.orEmpty(body);
         ReturnSearchFilters filters = request.filtersOr(ReturnSearchFilters.NONE);
         if (filters.vendorId() != null && filters.scope() != ReturnScope.ALL) {
             throw new ValidationException("filters.vendorId", "can only be used with scope ALL", filters.vendorId());
