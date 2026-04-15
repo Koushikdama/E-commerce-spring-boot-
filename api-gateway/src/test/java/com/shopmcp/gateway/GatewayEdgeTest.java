@@ -216,7 +216,9 @@ class GatewayEdgeTest {
     @Test
     void searchesNeedTheSamePermissionsAsTheirDetails() {
         for (String path : List.of("/api/users/search", "/api/roles/search", "/api/reviews/search",
-                "/api/inventory/search", "/api/fulfilments/search", "/api/coupons/search", "/api/payouts/search",
+                "/api/inventory/search", "/api/inventory/p-1/movements/search",
+                "/api/roles/r-1/users/search", "/api/payouts/balances/search",
+                "/api/fulfilments/search", "/api/coupons/search", "/api/payouts/search",
                 "/api/payouts/earnings/search")) {
             webTestClient.post().uri(path).exchange().expectStatus().isUnauthorized();
             webTestClient.post().uri(path)
@@ -224,7 +226,8 @@ class GatewayEdgeTest {
                     .exchange()
                     .expectStatus().isForbidden();
         }
-        for (String path : List.of("/api/orders/search", "/api/returns/search", "/api/support/queries/search")) {
+        for (String path : List.of("/api/orders/search", "/api/returns/search", "/api/support/queries/search",
+                "/api/wishlist/search")) {
             backend.stubFor(post(urlEqualTo(path)).willReturn(aResponse()
                     .withHeader(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
                     .withBody("{\"content\":[]}")));
@@ -331,11 +334,11 @@ class GatewayEdgeTest {
 
     @Test
     void publicReviewsNeedNoToken() {
-        backend.stubFor(get(urlEqualTo("/api/products/p-1/reviews")).willReturn(aResponse()
+        backend.stubFor(post(urlEqualTo("/api/products/p-1/reviews/search")).willReturn(aResponse()
                 .withHeader(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
                 .withBody("{\"content\":[]}")));
 
-        webTestClient.get().uri("/api/products/p-1/reviews").exchange().expectStatus().isOk();
+        webTestClient.post().uri("/api/products/p-1/reviews/search").exchange().expectStatus().isOk();
     }
 
     @Test
