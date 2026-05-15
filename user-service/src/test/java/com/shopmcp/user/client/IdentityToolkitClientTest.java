@@ -53,7 +53,7 @@ class IdentityToolkitClientTest {
         beans.addBean("webClientBuilder", WebClient.builder());
         FirebaseAuthProperties properties = new FirebaseAuthProperties(server.baseUrl(), API_KEY, Duration.ofSeconds(2));
         client = new IdentityToolkitClient(beans.getBeanProvider(WebClient.Builder.class), properties,
-                new DownstreamGuard());
+                TestResilience.guard(), TestResilience.PROPERTIES);
     }
 
     @Test

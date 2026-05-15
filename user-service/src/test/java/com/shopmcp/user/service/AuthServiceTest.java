@@ -9,6 +9,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.shopmcp.user.config.PasswordProperties;
 import com.shopmcp.user.client.FirebaseIdentityClient;
 import com.shopmcp.user.client.dto.IdentityStatus;
 import com.shopmcp.user.client.dto.NewIdentity;
@@ -25,6 +26,7 @@ import com.shopmcp.user.exception.UserNotFoundException;
 import com.shopmcp.user.exception.WeakPasswordException;
 import com.shopmcp.user.repository.FederatedIdentityRepository;
 import com.shopmcp.user.repository.UserRepository;
+import com.shopmcp.user.support.PermissionCatalogs;
 import com.shopmcp.user.support.Users;
 import java.time.Clock;
 import java.time.Instant;
@@ -68,7 +70,7 @@ class AuthServiceTest {
     @BeforeEach
     void setUp() {
         authService = new AuthService(identityClient, userRepository, federatedIdentityRepository,
-                permissionResolver, claimsSynchronizer, new PasswordPolicy(), notificationPublisher,
+                permissionResolver, claimsSynchronizer, new PasswordPolicy(new PasswordProperties(8, 64)), notificationPublisher,
                 Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
@@ -161,7 +163,7 @@ class AuthServiceTest {
         when(identityClient.status("user-1")).thenReturn(Mono.just(new IdentityStatus("user-1", true)));
         when(userRepository.recordLogin(eq("user-1"), any())).thenReturn(Mono.empty());
         when(permissionResolver.load()).thenReturn(Mono.just(new RolePermissions(
-                Map.of("SUPPORT_AGENT", Set.of("users:read", "orders:read")))));
+                Map.of("SUPPORT_AGENT", Set.of("users:read", "orders:read")), PermissionCatalogs.IDS)));
 
         StepVerifier.create(authService.establishSession(new SessionRequest("user-1", true)))
                 .assertNext(response -> {
@@ -179,7 +181,7 @@ class AuthServiceTest {
     @Test
     void refreshSessionDoesNotRecordLogin() {
         when(userRepository.findById("user-1")).thenReturn(Mono.just(Users.customer("user-1")));
-        when(permissionResolver.load()).thenReturn(Mono.just(new RolePermissions(Map.of())));
+        when(permissionResolver.load()).thenReturn(Mono.just(new RolePermissions(Map.of(), PermissionCatalogs.IDS)));
 
         StepVerifier.create(authService.establishSession(new SessionRequest("user-1", false)))
                 .assertNext(response -> {
@@ -213,7 +215,7 @@ class AuthServiceTest {
     @Test
     void refreshOfUnverifiedAccountIsNotChecked() {
         when(userRepository.findById("user-1")).thenReturn(Mono.just(Users.customer("user-1")));
-        when(permissionResolver.load()).thenReturn(Mono.just(new RolePermissions(Map.of())));
+        when(permissionResolver.load()).thenReturn(Mono.just(new RolePermissions(Map.of(), PermissionCatalogs.IDS)));
 
         StepVerifier.create(authService.establishSession(new SessionRequest("user-1", false)))
                 .assertNext(response -> assertThat(response.user().id()).isEqualTo("user-1"))
@@ -226,7 +228,7 @@ class AuthServiceTest {
         User stale = new User("user-1", "asha@example.com", "Asha", null, null, UserStatus.ACTIVE,
                 List.of("USER", "VENDOR"), null, true, 0, NOW, NOW);
         when(userRepository.findById("user-1")).thenReturn(Mono.just(stale));
-        when(permissionResolver.load()).thenReturn(Mono.just(new RolePermissions(Map.of())));
+        when(permissionResolver.load()).thenReturn(Mono.just(new RolePermissions(Map.of(), PermissionCatalogs.IDS)));
         when(claimsSynchronizer.push(eq(stale), any())).thenReturn(Mono.just(true));
 
         StepVerifier.create(authService.establishSession(new SessionRequest("user-1", false)))
@@ -243,7 +245,7 @@ class AuthServiceTest {
         User stale = new User("user-1", "asha@example.com", "Asha", null, null, UserStatus.ACTIVE,
                 List.of("USER"), null, true, 0, NOW, NOW);
         when(userRepository.findById("user-1")).thenReturn(Mono.just(stale));
-        when(permissionResolver.load()).thenReturn(Mono.just(new RolePermissions(Map.of())));
+        when(permissionResolver.load()).thenReturn(Mono.just(new RolePermissions(Map.of(), PermissionCatalogs.IDS)));
         when(claimsSynchronizer.push(eq(stale), any())).thenReturn(Mono.just(false));
 
         StepVerifier.create(authService.establishSession(new SessionRequest("user-1", false)))

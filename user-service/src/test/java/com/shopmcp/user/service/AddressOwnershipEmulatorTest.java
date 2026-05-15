@@ -44,7 +44,7 @@ class AddressOwnershipEmulatorTest {
         AddressRepository addressRepository = new AddressRepository(firestore);
         Clock clock = Clock.fixed(Instant.parse("2026-10-14T11:30:00Z"), ZoneOffset.UTC);
         addressService = new AddressService(addressRepository, userRepository, new TransactionRunner(firestore),
-                new UserRulesProperties(ADDRESS_LIMIT, CUSTOM_ROLE_LIMIT), clock);
+                new UserRulesProperties(ADDRESS_LIMIT, CUSTOM_ROLE_LIMIT, 8), clock);
         internalUserService = new InternalUserService(userRepository, addressRepository);
         StepVerifier.create(Flux.concat(userRepository.create(Users.customer(USER_A)),
                         userRepository.create(Users.customer(USER_B))))

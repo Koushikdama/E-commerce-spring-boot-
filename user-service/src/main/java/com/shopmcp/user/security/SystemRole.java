@@ -8,7 +8,6 @@ public enum SystemRole {
     VENDOR,
     ADMIN;
 
-    public static final String AUTHORITY_PREFIX = "ROLE_";
     private static final Set<String> RESERVED_NAMES = Set.of("USER", "VENDOR", "ADMIN", "SYSTEM", "ANONYMOUS");
 
     public static boolean isSystemRole(String name) {

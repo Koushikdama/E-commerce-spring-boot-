@@ -23,7 +23,6 @@ public final class ValidationPatterns {
     public static final int REASON_MIN = 5;
     public static final int REASON_MAX = 500;
     public static final int SEARCH_MAX = 100;
-    public static final int BATCH_MAX = 100;
 
     private ValidationPatterns() {
     }

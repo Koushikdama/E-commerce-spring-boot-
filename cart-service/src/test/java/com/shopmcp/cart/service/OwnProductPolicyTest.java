@@ -14,7 +14,8 @@ import com.shopmcp.cart.client.dto.ProductSnapshotDto;
 import com.shopmcp.cart.client.dto.VendorSummaryDto;
 import com.shopmcp.cart.exception.DownstreamTimeoutException;
 import com.shopmcp.cart.exception.OwnProductException;
-import com.shopmcp.cart.security.GatewayPermissions;
+import com.shopmcp.cart.security.CurrentUser;
+import com.shopmcp.cart.security.CurrentUserResolver;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import reactor.core.publisher.Mono;
@@ -25,7 +26,7 @@ class OwnProductPolicyTest {
     private static final ProductSnapshotDto PRODUCT = product(AIRDOPES, "Airdopes", "1299.00", true);
 
     private final VendorClient vendorClient = mock(VendorClient.class);
-    private final OwnProductPolicy policy = new OwnProductPolicy(vendorClient);
+    private final OwnProductPolicy policy = new OwnProductPolicy(vendorClient, new CurrentUserResolver());
 
     @Test
     void storeOwnerCannotBuyTheirOwnProduct() {
@@ -51,12 +52,18 @@ class OwnProductPolicyTest {
 
     @Test
     void customersNeedNoStoreLookup() {
+        StepVerifier.create(as(Set.of())).verifyComplete();
         StepVerifier.create(policy.requireOtherStore(USER_ID, PRODUCT)).verifyComplete();
         verify(vendorClient, never()).findByUserId(any());
     }
 
     private Mono<Void> asStoreOwner() {
+        return as(Set.of("STORE"));
+    }
+
+    private Mono<Void> as(Set<String> scopes) {
+        CurrentUser user = new CurrentUser(USER_ID, null, null, Set.of("USER"), scopes);
         return policy.requireOtherStore(USER_ID, PRODUCT)
-                .contextWrite(context -> GatewayPermissions.withPermissions(context, Set.of("store:manage")));
+                .contextWrite(context -> CurrentUserResolver.withUser(context, user));
     }
 }

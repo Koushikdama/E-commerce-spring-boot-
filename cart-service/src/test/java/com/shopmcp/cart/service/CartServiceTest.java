@@ -39,6 +39,7 @@ import com.shopmcp.cart.exception.ProductNotFoundException;
 import com.shopmcp.cart.exception.ProductNotPurchasableException;
 import com.shopmcp.cart.exception.ShopException;
 import com.shopmcp.cart.repository.CartRepository;
+import com.shopmcp.cart.security.CurrentUserResolver;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.ZoneOffset;
@@ -58,7 +59,7 @@ import reactor.test.StepVerifier;
 @ExtendWith(MockitoExtension.class)
 class CartServiceTest {
 
-    private static final CartProperties PROPERTIES = new CartProperties(50, 10, Duration.ofSeconds(2));
+    private static final CartProperties PROPERTIES = new CartProperties(50, 10, Duration.ofSeconds(2), 100);
 
     @Mock
     private CartRepository cartRepository;
@@ -75,7 +76,7 @@ class CartServiceTest {
     @BeforeEach
     void setUp() {
         cartService = new CartService(cartRepository, productClient, inventoryClient,
-                new OwnProductPolicy(vendorClient), PROPERTIES,
+                new OwnProductPolicy(vendorClient, new CurrentUserResolver()), PROPERTIES,
                 Clock.fixed(NOW, ZoneOffset.UTC));
     }
 

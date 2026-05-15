@@ -19,7 +19,8 @@ public class RateLimitGlobalFilter implements GlobalFilter, Ordered {
 
     public RateLimitGlobalFilter(GatewayProperties properties, ClientKeyResolver keyResolver,
                                  RateLimitRejection rejection) {
-        this.userLimiter = new InMemoryTokenBucketRateLimiter(properties.rateLimits().userPerMinute());
+        this.userLimiter = new InMemoryTokenBucketRateLimiter(properties.rateLimits().userPerMinute(),
+                properties.rateLimits());
         this.keyResolver = keyResolver;
         this.rejection = rejection;
     }

@@ -7,7 +7,6 @@ import com.shopmcp.cart.client.InternalClientConfig;
 import com.shopmcp.cart.config.WebSupportConfig;
 import com.shopmcp.cart.dto.response.CartDto;
 import com.shopmcp.cart.dto.response.CartLineDto;
-import com.shopmcp.cart.security.SecurityConfig;
 import com.shopmcp.cart.security.SecuritySupportConfig;
 import com.shopmcp.cart.service.CartService;
 import com.shopmcp.cart.service.CartViewService;
@@ -22,7 +21,7 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 import reactor.core.publisher.Mono;
 
 @WebFluxTest(controllers = {CartController.class, InternalCartController.class})
-@Import({SecurityConfig.class, WebSupportConfig.class, SecuritySupportConfig.class, InternalClientConfig.class})
+@Import({WebSupportConfig.class, SecuritySupportConfig.class, InternalClientConfig.class})
 class InternalCartControllerTest {
 
     private static final String USER_ID = "3f2b8c1e-5d4a-4e7b-9a10-6c2d8e4f1a22";

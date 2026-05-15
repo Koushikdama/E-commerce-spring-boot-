@@ -16,7 +16,7 @@ import com.shopmcp.cart.config.ServiceUrls;
 import com.shopmcp.cart.exception.DownstreamTimeoutException;
 import com.shopmcp.cart.exception.DownstreamUnavailableException;
 import com.shopmcp.cart.security.CurrentUser;
-import com.shopmcp.cart.security.GatewayAuthentication;
+import com.shopmcp.cart.security.CurrentUserResolver;
 import com.shopmcp.cart.security.GatewayHeaders;
 import java.math.BigDecimal;
 import java.time.Duration;
@@ -29,7 +29,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
-import org.springframework.security.core.context.ReactiveSecurityContextHolder;
 import org.springframework.web.reactive.function.client.WebClient;
 import reactor.test.StepVerifier;
 
@@ -56,9 +55,9 @@ class ProductClientTest {
     @BeforeEach
     void setUp() {
         server.resetAll();
-        client = new ProductClient(new InternalWebClientFactory(WebClient.builder()),
-                new ServiceUrls(server.baseUrl(), server.baseUrl(), server.baseUrl()), new DownstreamGuard(),
-                new CartProperties(50, 10, TIMEOUT));
+        client = new ProductClient(new InternalWebClientFactory(WebClient.builder(), TestResilience.PROPERTIES),
+                new ServiceUrls(server.baseUrl(), server.baseUrl(), server.baseUrl()), TestResilience.guard(),
+                new CartProperties(50, 10, TIMEOUT, 100));
     }
 
     @Test
@@ -88,7 +87,7 @@ class ProductClientTest {
         CurrentUser user = new CurrentUser("user-1", null, null, Set.of("USER"), Set.of());
 
         StepVerifier.create(client.findByIds(List.of(PRODUCT_ID)).collectList()
-                        .contextWrite(ReactiveSecurityContextHolder.withAuthentication(new GatewayAuthentication(user))))
+                        .contextWrite(context -> CurrentUserResolver.withUser(context, user)))
                 .assertNext(products -> assertThat(products).isEmpty())
                 .verifyComplete();
 

@@ -8,7 +8,6 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import org.springframework.core.Ordered;
 import org.springframework.http.HttpHeaders;
-import org.springframework.security.core.context.ReactiveSecurityContextHolder;
 import org.springframework.web.server.ServerWebExchange;
 import org.springframework.web.server.WebFilter;
 import org.springframework.web.server.WebFilterChain;
@@ -21,13 +20,10 @@ public class GatewayUserFilter implements WebFilter, Ordered {
 
     @Override
     public Mono<Void> filter(ServerWebExchange exchange, WebFilterChain chain) {
-        HttpHeaders headers = exchange.getRequest().getHeaders();
-        Set<String> permissions = list(headers.getFirst(GatewayHeaders.USER_PERMISSIONS));
-        Mono<Void> filtered = currentUser(headers, permissions)
+        return currentUser(exchange.getRequest().getHeaders())
                 .map(user -> chain.filter(exchange)
-                        .contextWrite(ReactiveSecurityContextHolder.withAuthentication(new GatewayAuthentication(user))))
+                        .contextWrite(context -> CurrentUserResolver.withUser(context, user)))
                 .orElseGet(() -> chain.filter(exchange));
-        return filtered.contextWrite(context -> GatewayPermissions.withPermissions(context, permissions));
     }
 
     @Override
@@ -35,13 +31,13 @@ public class GatewayUserFilter implements WebFilter, Ordered {
         return ORDER;
     }
 
-    static Optional<CurrentUser> currentUser(HttpHeaders headers, Set<String> permissions) {
+    static Optional<CurrentUser> currentUser(HttpHeaders headers) {
         return text(headers.getFirst(GatewayHeaders.USER_ID))
                 .map(userId -> new CurrentUser(userId,
                         decoded(headers.getFirst(GatewayHeaders.USER_EMAIL)).orElse(null),
                         decoded(headers.getFirst(GatewayHeaders.USER_NAME)).orElse(null),
                         list(headers.getFirst(GatewayHeaders.USER_ROLES)),
-                        permissions));
+                        list(headers.getFirst(GatewayHeaders.ACCESS_SCOPE))));
     }
 
     private static Optional<String> text(String value) {

@@ -5,6 +5,7 @@ import com.shopmcp.user.client.dto.IdentityErrorResponse;
 import com.shopmcp.user.client.dto.SignInWithPasswordRequest;
 import com.shopmcp.user.client.dto.SignInWithPasswordResponse;
 import com.shopmcp.user.config.FirebaseAuthProperties;
+import com.shopmcp.user.config.ResilienceProperties;
 import com.shopmcp.user.exception.AccountDisabledException;
 import com.shopmcp.user.exception.AccountLockedException;
 import com.shopmcp.user.exception.IdentityProviderException;
@@ -25,7 +26,6 @@ import reactor.netty.http.client.HttpClient;
 public class IdentityToolkitClient {
 
     public static final String SERVICE_NAME = "firebase-auth";
-    private static final int CONNECT_TIMEOUT_MILLIS = 1_000;
     private static final String SIGN_IN_PATH = "/v1/accounts:signInWithPassword";
     private static final String API_KEY_PARAMETER = "key";
     private static final String UNKNOWN_CODE = "UNKNOWN";
@@ -39,10 +39,10 @@ public class IdentityToolkitClient {
     private final DownstreamGuard downstreamGuard;
 
     public IdentityToolkitClient(ObjectProvider<WebClient.Builder> builder, FirebaseAuthProperties properties,
-                                 DownstreamGuard downstreamGuard) {
+                                 DownstreamGuard downstreamGuard, ResilienceProperties resilience) {
         this.identityToolkit = builder.getIfAvailable(WebClient::builder).clone()
                 .clientConnector(new ReactorClientHttpConnector(HttpClient.create()
-                        .option(ChannelOption.CONNECT_TIMEOUT_MILLIS, CONNECT_TIMEOUT_MILLIS)
+                        .option(ChannelOption.CONNECT_TIMEOUT_MILLIS, (int) resilience.connectTimeout().toMillis())
                         .responseTimeout(properties.timeout())))
                 .baseUrl(properties.identityToolkitUrl())
                 .build();

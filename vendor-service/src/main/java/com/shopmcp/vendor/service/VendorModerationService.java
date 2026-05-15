@@ -23,6 +23,7 @@ import com.shopmcp.vendor.repository.VendorStatusHistoryRepository;
 import com.shopmcp.vendor.security.CurrentUser;
 import com.shopmcp.vendor.util.SearchTokens;
 import com.shopmcp.vendor.web.PageQuery;
+import com.shopmcp.vendor.web.Paging;
 import com.shopmcp.vendor.web.SortQuery;
 import java.time.Clock;
 import java.time.Instant;
@@ -55,16 +56,18 @@ public class VendorModerationService {
     private final ProductClient productClient;
     private final VendorNotifier vendorNotifier;
     private final Clock clock;
+    private final Paging paging;
 
     public VendorModerationService(VendorRepository vendorRepository, VendorStatusHistoryRepository historyRepository,
                               UserClient userClient, ProductClient productClient, VendorNotifier vendorNotifier,
-                              Clock clock) {
+                              Clock clock, Paging paging) {
         this.vendorRepository = vendorRepository;
         this.historyRepository = historyRepository;
         this.userClient = userClient;
         this.productClient = productClient;
         this.vendorNotifier = vendorNotifier;
         this.clock = clock;
+        this.paging = paging;
     }
 
     public Mono<PageResponse<VendorDetailResponse>> search(SearchRequest<VendorSearchFilters> request) {
@@ -76,7 +79,7 @@ public class VendorModerationService {
             }
             return find(new VendorSearch(filters.status(), SearchTokens.queryToken(filters.phrase()),
                             SORT_FIELDS.get(sort.field()), sort.descending(), filters.createdFrom(),
-                            filters.createdTo()), request.pageQuery());
+                            filters.createdTo()), paging.of(request.page(), request.size()));
         });
     }
 

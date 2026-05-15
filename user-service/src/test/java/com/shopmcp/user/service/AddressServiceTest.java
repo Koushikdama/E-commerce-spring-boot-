@@ -55,7 +55,7 @@ class AddressServiceTest {
     void setUp() {
         tx = Transactions.passThrough(transactionRunner);
         service = new AddressService(addressRepository, userRepository, transactionRunner,
-                new UserRulesProperties(5, 50), Clock.fixed(NOW, ZoneOffset.UTC));
+                new UserRulesProperties(5, 50, 8), Clock.fixed(NOW, ZoneOffset.UTC));
         when(userRepository.findById(tx, USER_ID)).thenReturn(Mono.just(Users.customer(USER_ID)));
     }
 

@@ -1,5 +1,7 @@
 package com.shopmcp.gateway.ratelimit;
 
+import com.shopmcp.gateway.config.GatewayProperties.RateLimits;
+import java.time.Duration;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.concurrent.atomic.AtomicLong;
@@ -12,7 +14,8 @@ class TokenBucketTest {
     @Test
     void refillsOverTime() {
         AtomicLong clock = new AtomicLong();
-        InMemoryTokenBucketRateLimiter limiter = new InMemoryTokenBucketRateLimiter(60, clock::get);
+        InMemoryTokenBucketRateLimiter limiter = new InMemoryTokenBucketRateLimiter(60,
+                new RateLimits(10, 60, Duration.ofMinutes(10), 100_000), clock::get);
 
         for (int request = 0; request < 60; request++) {
             assertThat(limiter.tryAcquire("ip:1").allowed()).isTrue();

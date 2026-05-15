@@ -16,6 +16,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.github.tomakehurst.wiremock.WireMockServer;
 import java.time.Instant;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.AfterAll;
@@ -63,6 +64,7 @@ class GatewayEdgeTest {
         registry.add("shopmcp.gateway.services.cart-service", backend::baseUrl);
         registry.add("shopmcp.gateway.services.product-service", backend::baseUrl);
         registry.add("shopmcp.gateway.services.order-service", backend::baseUrl);
+        registry.add("shopmcp.gateway.services.payment-service", backend::baseUrl);
         registry.add("shopmcp.gateway.services.vendor-service", () -> UNREACHABLE);
         registry.add("shopmcp.gateway.firebase-auth.identity-toolkit-url", backend::baseUrl);
         registry.add("shopmcp.gateway.firebase-auth.secure-token-url", backend::baseUrl);
@@ -133,7 +135,7 @@ class GatewayEdgeTest {
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + USER_TOKEN)
                 .header("X-User-Id", "someone-else")
                 .header("X-User-Roles", "ADMIN")
-                .header("X-User-Permissions", "orders:manage")
+                .header("X-Access-Scope", "ALL,STORE")
                 .exchange()
                 .expectStatus().isOk()
                 .expectHeader().exists("X-Correlation-Id")
@@ -145,8 +147,8 @@ class GatewayEdgeTest {
                 .withHeader("X-User-Email", equalTo("user-1%40example.com"))
                 .withHeader("X-User-Name", equalTo("Jos%C3%A9+user-1"))
                 .withHeader("X-User-Roles", equalTo("USER"))
-                .withHeader("X-User-Permissions", matching("(.*,)?cart:manage:own(,.*)?"))
-                .withHeader("X-User-Permissions", notMatching(".*orders:manage.*"))
+                .withHeader("X-Access-Scope", equalTo(""))
+                .withHeader("X-User-Permissions", absent())
                 .withHeader("X-Correlation-Id", matching(".+"))
                 .withHeader(HttpHeaders.AUTHORIZATION, matching("Bearer " + USER_TOKEN)));
     }
@@ -251,7 +253,7 @@ class GatewayEdgeTest {
                 .expectStatus().isOk();
 
         backend.verify(postRequestedFor(urlEqualTo("/api/users/search"))
-                .withHeader("X-User-Permissions", matching("(.*,)?users:read(,.*)?")));
+                .withHeader("X-User-Id", matching(".+")));
     }
 
     @Test
@@ -284,8 +286,7 @@ class GatewayEdgeTest {
                 .expectStatus().isOk();
 
         backend.verify(postRequestedFor(urlEqualTo("/api/roles/search"))
-                .withHeader("X-User-Permissions", matching("(.*,)?roles:manage(,.*)?"))
-                .withHeader("X-User-Permissions", matching("(.*,)?orders:manage(,.*)?")));
+                .withHeader("X-User-Roles", matching("(.*,)?ADMIN(,.*)?")));
     }
 
     @Test
@@ -355,6 +356,89 @@ class GatewayEdgeTest {
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + USER_TOKEN)
                 .exchange()
                 .expectStatus().isForbidden();
+    }
+
+    @Test
+    void bulkActionsAndStoreExportsNeedAStore() {
+        for (String path : List.of("/api/products/bulk/price", "/api/inventory/bulk/restock", "/api/inventory/export",
+                "/api/fulfilments/export", "/api/payouts/export", "/api/payouts/earnings/export")) {
+            webTestClient.post().uri(path)
+                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + USER_TOKEN)
+                    .exchange()
+                    .expectStatus().isForbidden();
+        }
+    }
+
+    @Test
+    void exportsAndInvoicesNeedAToken() {
+        for (String path : List.of("/api/orders/export", "/api/payments/export", "/api/inventory/export")) {
+            webTestClient.post().uri(path).exchange().expectStatus().isUnauthorized();
+        }
+        webTestClient.get().uri("/api/orders/o-1/invoice").exchange().expectStatus().isUnauthorized();
+    }
+
+    @Test
+    void exportsMayTakeLongerThanTheNormalRouteTimeout() {
+        backend.stubFor(post(urlEqualTo("/api/payments/export")).willReturn(aResponse()
+                .withHeader(HttpHeaders.CONTENT_TYPE, "text/csv").withBody("paymentId\r\n").withFixedDelay(6_000)));
+
+        webTestClient.mutate().responseTimeout(Duration.ofSeconds(20)).build()
+                .post().uri("/api/payments/export")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + USER_TOKEN)
+                .exchange()
+                .expectStatus().isOk();
+    }
+
+    @Test
+    void customerMayExportOwnOrders() {
+        backend.stubFor(post(urlEqualTo("/api/orders/export")).willReturn(aResponse()
+                .withHeader(HttpHeaders.CONTENT_TYPE, "text/csv").withBody("orderNumber\r\n")));
+
+        webTestClient.post().uri("/api/orders/export")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + USER_TOKEN)
+                .exchange()
+                .expectStatus().isOk()
+                .expectHeader().contentTypeCompatibleWith("text/csv");
+    }
+
+    @Test
+    void accessScopeTellsTheServiceWhetherTheCallerSeesEverything() {
+        backend.stubFor(post(urlEqualTo("/api/orders/search")).willReturn(aResponse()
+                .withHeader(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE).withBody("{}")));
+
+        for (String token : List.of(ADMIN_TOKEN, USER_TOKEN)) {
+            webTestClient.post().uri("/api/orders/search")
+                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                    .exchange()
+                    .expectStatus().isOk();
+        }
+
+        backend.verify(1, postRequestedFor(urlEqualTo("/api/orders/search"))
+                .withHeader("X-User-Roles", matching("(.*,)?ADMIN(,.*)?"))
+                .withHeader("X-Access-Scope", equalTo("ALL")));
+        backend.verify(1, postRequestedFor(urlEqualTo("/api/orders/search"))
+                .withHeader("X-User-Roles", equalTo("USER"))
+                .withHeader("X-Access-Scope", equalTo("")));
+    }
+
+    @Test
+    void accessScopeIsSetOnPublicPathsOnlyForSignedInCallers() {
+        backend.stubFor(get(urlEqualTo("/api/products")).willReturn(aResponse()
+                .withHeader(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE).withBody("{}")));
+
+        webTestClient.get().uri("/api/products")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + ADMIN_TOKEN)
+                .exchange()
+                .expectStatus().isOk();
+        webTestClient.get().uri("/api/products")
+                .header("X-Access-Scope", "ALL")
+                .exchange()
+                .expectStatus().isOk();
+
+        backend.verify(1, getRequestedFor(urlEqualTo("/api/products"))
+                .withHeader("X-Access-Scope", equalTo("ALL")));
+        backend.verify(1, getRequestedFor(urlEqualTo("/api/products"))
+                .withHeader("X-Access-Scope", absent()));
     }
 
     @Test

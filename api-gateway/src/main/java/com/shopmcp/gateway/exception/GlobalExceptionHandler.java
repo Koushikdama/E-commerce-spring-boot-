@@ -1,5 +1,6 @@
 package com.shopmcp.gateway.exception;
 
+import com.shopmcp.gateway.config.GatewayProperties;
 import jakarta.validation.ConstraintViolationException;
 import java.util.List;
 import java.util.Map;
@@ -32,9 +33,11 @@ public class GlobalExceptionHandler implements WebExceptionHandler, Ordered {
     private static final String GENERIC_ERROR_DETAIL = "An unexpected error occurred.";
 
     private final ProblemDetailWriter writer;
+    private final GatewayProperties properties;
 
-    public GlobalExceptionHandler(ProblemDetailWriter writer) {
+    public GlobalExceptionHandler(ProblemDetailWriter writer, GatewayProperties properties) {
         this.writer = writer;
+        this.properties = properties;
     }
 
     @Override
@@ -142,7 +145,8 @@ public class GlobalExceptionHandler implements WebExceptionHandler, Ordered {
 
     private void addRetryAfter(Throwable error, HttpHeaders headers) {
         if (error instanceof RetryableShopException retryable) {
-            headers.set(HttpHeaders.RETRY_AFTER, String.valueOf(retryable.retryAfterSeconds()));
+            headers.set(HttpHeaders.RETRY_AFTER, String.valueOf(
+                    retryable.retryAfterSeconds().orElse(properties.retryAfter().toSeconds())));
         }
     }
 }

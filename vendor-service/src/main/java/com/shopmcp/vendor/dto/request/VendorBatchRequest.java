@@ -8,7 +8,7 @@ import jakarta.validation.constraints.Size;
 import java.util.List;
 
 public record VendorBatchRequest(
-        @NotNull @Size(min = 1, max = ValidationPatterns.BATCH_MAX)
+        @NotNull @Size(min = 1)
         List<@NotBlank @Pattern(regexp = ValidationPatterns.UUID, message = ValidationPatterns.UUID_MESSAGE) String>
                 vendorIds) {
 }

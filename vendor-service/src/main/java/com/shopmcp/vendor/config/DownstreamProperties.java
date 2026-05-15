@@ -1,19 +1,17 @@
 package com.shopmcp.vendor.config;
 
-import com.shopmcp.vendor.client.DownstreamGuard;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import java.time.Duration;
 import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.validation.annotation.Validated;
 
+@Validated
 @ConfigurationProperties("shopmcp.downstream")
-public record DownstreamProperties(Duration timeout) {
-
-    private static final Duration RESPONSE_MARGIN = Duration.ofSeconds(1);
-
-    public DownstreamProperties {
-        timeout = timeout == null ? DownstreamGuard.DEFAULT_TIMEOUT : timeout;
-    }
+public record DownstreamProperties(@NotNull Duration timeout, @NotNull Duration responseMargin,
+                                   @NotBlank String vendorRole) {
 
     public Duration responseTimeout() {
-        return timeout.plus(RESPONSE_MARGIN);
+        return timeout.plus(responseMargin);
     }
 }

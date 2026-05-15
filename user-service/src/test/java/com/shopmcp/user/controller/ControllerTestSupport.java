@@ -2,8 +2,6 @@ package com.shopmcp.user.controller;
 
 import com.shopmcp.user.client.InternalClientConfig;
 import com.shopmcp.user.config.WebSupportConfig;
-import com.shopmcp.user.security.GatewayHeaders;
-import com.shopmcp.user.security.SecurityConfig;
 import com.shopmcp.user.security.SecuritySupportConfig;
 import com.shopmcp.user.service.AddressService;
 import com.shopmcp.user.service.AuthService;
@@ -21,7 +19,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
 @WebFluxTest
-@Import({SecurityConfig.class, WebSupportConfig.class, SecuritySupportConfig.class, InternalClientConfig.class})
+@Import({WebSupportConfig.class, SecuritySupportConfig.class, InternalClientConfig.class})
 abstract class ControllerTestSupport {
 
     static final String PROBLEM_CODE = "$.code";
@@ -45,9 +43,5 @@ abstract class ControllerTestSupport {
 
     WebTestClient as(Consumer<HttpHeaders> caller) {
         return webTestClient.mutate().defaultHeaders(caller).build();
-    }
-
-    static Consumer<HttpHeaders> gateway(String... permissions) {
-        return headers -> headers.set(GatewayHeaders.USER_PERMISSIONS, String.join(",", permissions));
     }
 }

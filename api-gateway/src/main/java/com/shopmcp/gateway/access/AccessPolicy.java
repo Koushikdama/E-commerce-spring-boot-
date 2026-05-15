@@ -21,6 +21,7 @@ public class AccessPolicy {
 
     private final Set<String> delegable;
     private final Map<String, Set<String>> rolePermissions;
+    private final Map<String, Set<String>> scopes;
     private final List<CompiledRule> rules;
 
     public AccessPolicy(AccessProperties properties) {
@@ -32,6 +33,7 @@ public class AccessPolicy {
         this.rolePermissions = properties.roles().stream()
                 .collect(Collectors.toUnmodifiableMap(AccessProperties.RoleDefinition::id,
                         role -> Set.copyOf(role.permissions())));
+        this.scopes = compile(properties.scopes());
         this.rules = properties.rules().stream().map(AccessPolicy::compile).toList();
     }
 
@@ -47,6 +49,13 @@ public class AccessPolicy {
         return Set.copyOf(permissions);
     }
 
+    public Set<String> scopes(HttpMethod method, PathContainer path, Jwt jwt) {
+        Set<String> permissions = effectivePermissions(jwt);
+        Set<String> granted = new HashSet<>(granted(scopes, permissions));
+        match(method, path).ifPresent(rule -> granted.addAll(granted(rule.scopes(), permissions)));
+        return Set.copyOf(granted);
+    }
+
     public List<String> roles(Jwt jwt) {
         return claim(jwt, ShopClaims.ROLES).stream().sorted().toList();
     }
@@ -60,7 +69,19 @@ public class AccessPolicy {
         return new CompiledRule(rule.id(),
                 rule.methods().stream().map(HttpMethod::valueOf).collect(Collectors.toUnmodifiableSet()),
                 rule.paths().stream().map(PathPatternParser.defaultInstance::parse).toList(),
-                rule.access(), Set.copyOf(rule.anyOf()));
+                rule.access(), Set.copyOf(rule.anyOf()), compile(rule.scopes()));
+    }
+
+    private static Map<String, Set<String>> compile(Map<String, List<String>> scopes) {
+        return scopes.entrySet().stream()
+                .collect(Collectors.toUnmodifiableMap(Map.Entry::getKey, scope -> Set.copyOf(scope.getValue())));
+    }
+
+    private static Set<String> granted(Map<String, Set<String>> scopes, Set<String> permissions) {
+        return scopes.entrySet().stream()
+                .filter(scope -> scope.getValue().stream().anyMatch(permissions::contains))
+                .map(Map.Entry::getKey)
+                .collect(Collectors.toUnmodifiableSet());
     }
 
     private static void validate(AccessProperties properties) {
@@ -78,6 +99,7 @@ public class AccessPolicy {
                 .forEach(id -> problems.add("duplicate rule " + id));
         properties.roles().forEach(role -> unknown(role.permissions(), catalog)
                 .forEach(permission -> problems.add("role " + role.id() + " has unknown permission " + permission)));
+        problems.addAll(scopeProblems("access", properties.scopes(), catalog));
         properties.rules().forEach(rule -> problems.addAll(ruleProblems(rule, catalog)));
         if (!problems.isEmpty()) {
             throw new IllegalStateException("Invalid shopmcp.gateway.access configuration: " + problems);
@@ -96,6 +118,19 @@ public class AccessPolicy {
         }
         unknown(rule.anyOf(), catalog)
                 .forEach(permission -> problems.add("rule " + rule.id() + " has unknown permission " + permission));
+        problems.addAll(scopeProblems("rule " + rule.id(), rule.scopes(), catalog));
+        return problems;
+    }
+
+    private static List<String> scopeProblems(String owner, Map<String, List<String>> scopes, Set<String> catalog) {
+        List<String> problems = new ArrayList<>();
+        scopes.forEach((name, permissions) -> {
+            if (permissions.isEmpty()) {
+                problems.add(owner + " scope " + name + " has no permissions");
+            }
+            unknown(permissions, catalog).forEach(permission -> problems.add(owner + " scope " + name
+                    + " has unknown permission " + permission));
+        });
         return problems;
     }
 

@@ -18,23 +18,24 @@ public class InventoryClient {
 
     public static final String SERVICE_NAME = "inventory-service";
     static final String AVAILABILITY_PATH = "/internal/inventory/availability";
-    static final int BATCH_LIMIT = 100;
 
     private final WebClient webClient;
     private final DownstreamGuard downstreamGuard;
     private final Duration timeout;
+    private final int batchSize;
 
     public InventoryClient(InternalWebClientFactory webClientFactory, ServiceUrls serviceUrls,
                            DownstreamGuard downstreamGuard, CartProperties cartProperties) {
         this.webClient = webClientFactory.create(serviceUrls.inventoryService());
         this.downstreamGuard = downstreamGuard;
         this.timeout = cartProperties.downstreamTimeout();
+        this.batchSize = cartProperties.batchSize();
     }
 
     public Flux<AvailabilityDto> availability(Collection<String> productIds) {
         return Flux.fromIterable(productIds)
                 .distinct()
-                .buffer(BATCH_LIMIT)
+                .buffer(batchSize)
                 .concatMap(this::fetchBatch);
     }
 

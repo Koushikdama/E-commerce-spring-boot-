@@ -1,14 +1,12 @@
 package com.shopmcp.user;
 
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
-import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noMethods;
 
 import com.tngtech.archunit.core.importer.ImportOption;
 import com.tngtech.archunit.junit.AnalyzeClasses;
 import com.tngtech.archunit.junit.ArchTest;
 import com.tngtech.archunit.lang.ArchRule;
 import com.tngtech.archunit.library.GeneralCodingRules;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.RestController;
 
 @AnalyzeClasses(packages = "com.shopmcp.user", importOptions = ImportOption.DoNotIncludeTests.class)
@@ -29,10 +27,8 @@ class ArchitectureTest {
     static final ArchRule noFieldInjection = GeneralCodingRules.NO_CLASSES_SHOULD_USE_FIELD_INJECTION;
 
     @ArchTest
-    static final ArchRule noClassIsPreAuthorized = noClasses().should().beAnnotatedWith(PreAuthorize.class);
-
-    @ArchTest
-    static final ArchRule noMethodIsPreAuthorized = noMethods().should().beAnnotatedWith(PreAuthorize.class);
+    static final ArchRule noClassUsesSpringSecurity = noClasses()
+            .should().dependOnClassesThat().resideInAPackage("org.springframework.security..");
 
     @ArchTest
     static final ArchRule noAdminControllers = noClasses()

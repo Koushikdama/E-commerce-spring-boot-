@@ -1,12 +1,13 @@
 package com.shopmcp.user.service;
 
+import com.shopmcp.user.config.PasswordProperties;
 import com.shopmcp.user.exception.WeakPasswordException;
 import org.junit.jupiter.api.Test;
 import reactor.test.StepVerifier;
 
 class PasswordPolicyTest {
 
-    private final PasswordPolicy policy = new PasswordPolicy();
+    private final PasswordPolicy policy = new PasswordPolicy(new PasswordProperties(8, 64));
 
     @Test
     void acceptsLetterAndDigitWithinLength() {

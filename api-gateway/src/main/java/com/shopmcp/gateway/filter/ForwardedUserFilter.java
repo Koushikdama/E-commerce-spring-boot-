@@ -7,6 +7,7 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.Collection;
 import java.util.List;
+import java.util.Set;
 import org.springframework.cloud.gateway.filter.GatewayFilterChain;
 import org.springframework.cloud.gateway.filter.GlobalFilter;
 import org.springframework.core.Ordered;
@@ -46,17 +47,22 @@ public class ForwardedUserFilter implements GlobalFilter, Ordered {
 
     private ServerWebExchange withUser(ServerWebExchange exchange, Jwt jwt) {
         ServerHttpRequest request = exchange.getRequest().mutate()
-                .headers(headers -> forward(headers, jwt))
+                .headers(headers -> forward(headers, jwt, scopes(exchange, jwt)))
                 .build();
         return exchange.mutate().request(request).build();
     }
 
-    private void forward(HttpHeaders headers, Jwt jwt) {
+    private Set<String> scopes(ServerWebExchange exchange, Jwt jwt) {
+        ServerHttpRequest request = exchange.getRequest();
+        return policy.scopes(request.getMethod(), request.getPath().pathWithinApplication(), jwt);
+    }
+
+    private static void forward(HttpHeaders headers, Jwt jwt, Set<String> scopes) {
         headers.set(InternalHeaders.USER_ID, jwt.getSubject());
         setEncoded(headers, InternalHeaders.USER_EMAIL, jwt.getClaimAsString(ShopClaims.EMAIL));
         setEncoded(headers, InternalHeaders.USER_NAME, jwt.getClaimAsString(ShopClaims.NAME));
         headers.set(InternalHeaders.USER_ROLES, joined(roles(jwt)));
-        headers.set(InternalHeaders.USER_PERMISSIONS, joined(policy.effectivePermissions(jwt)));
+        headers.set(InternalHeaders.ACCESS_SCOPE, joined(scopes));
     }
 
     private static void setEncoded(HttpHeaders headers, String name, String value) {

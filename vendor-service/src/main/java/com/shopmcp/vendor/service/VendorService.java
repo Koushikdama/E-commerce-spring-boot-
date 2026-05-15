@@ -1,5 +1,6 @@
 package com.shopmcp.vendor.service;
 
+import com.shopmcp.vendor.config.VendorLimits;
 import com.shopmcp.vendor.dto.request.ApplyVendorRequest;
 import com.shopmcp.vendor.dto.request.UpdateRatingRequest;
 import com.shopmcp.vendor.dto.request.UpdateVendorProfileRequest;
@@ -15,6 +16,7 @@ import com.shopmcp.vendor.entity.VendorStatusHistory;
 import com.shopmcp.vendor.exception.DuplicateVendorKeyException;
 import com.shopmcp.vendor.exception.InvalidVendorStateException;
 import com.shopmcp.vendor.exception.StoreNameTakenException;
+import com.shopmcp.vendor.exception.ValidationException;
 import com.shopmcp.vendor.exception.VendorApplicationExistsException;
 import com.shopmcp.vendor.exception.VendorNotActiveException;
 import com.shopmcp.vendor.exception.VendorNotFoundException;
@@ -42,18 +44,21 @@ import reactor.core.publisher.Mono;
 public class VendorService {
 
     private static final Logger log = LoggerFactory.getLogger(VendorService.class);
+    private static final String VENDOR_IDS = "vendorIds";
 
     private final VendorRepository vendorRepository;
     private final SlugGenerator slugGenerator;
     private final VendorNotifier vendorNotifier;
     private final Clock clock;
+    private final VendorLimits limits;
 
     public VendorService(VendorRepository vendorRepository, SlugGenerator slugGenerator,
-                         VendorNotifier vendorNotifier, Clock clock) {
+                         VendorNotifier vendorNotifier, Clock clock, VendorLimits limits) {
         this.vendorRepository = vendorRepository;
         this.slugGenerator = slugGenerator;
         this.vendorNotifier = vendorNotifier;
         this.clock = clock;
+        this.limits = limits;
     }
 
     public Mono<PageResponse<VendorDetailResponse>> listApproved(String search, PageQuery pageQuery) {
@@ -108,8 +113,14 @@ public class VendorService {
     }
 
     public Flux<VendorSummaryResponse> findByIds(Collection<String> vendorIds) {
-        List<String> distinctIds = vendorIds.stream().distinct().toList();
-        return vendorRepository.findAllById(distinctIds).map(VendorMapper::toSummary);
+        return Flux.defer(() -> {
+            if (vendorIds.size() > limits.batchMax()) {
+                throw new ValidationException(VENDOR_IDS, "size must be between 1 and " + limits.batchMax(),
+                        vendorIds.size());
+            }
+            List<String> distinctIds = vendorIds.stream().distinct().toList();
+            return vendorRepository.findAllById(distinctIds).map(VendorMapper::toSummary);
+        });
     }
 
     public Mono<Void> updateRating(String vendorId, UpdateRatingRequest request) {

@@ -1,6 +1,7 @@
 package com.shopmcp.user.service;
 
 import com.shopmcp.user.client.FirebaseIdentityClient;
+import com.shopmcp.user.config.UserRulesProperties;
 import com.shopmcp.user.entity.User;
 import com.shopmcp.user.repository.UserRepository;
 import org.slf4j.Logger;
@@ -12,17 +13,18 @@ import reactor.core.publisher.Mono;
 public class ClaimsSynchronizer {
 
     private static final Logger log = LoggerFactory.getLogger(ClaimsSynchronizer.class);
-    private static final int HOLDER_CONCURRENCY = 8;
 
     private final FirebaseIdentityClient identityClient;
     private final UserRepository userRepository;
     private final PermissionResolver permissionResolver;
+    private final UserRulesProperties rules;
 
     public ClaimsSynchronizer(FirebaseIdentityClient identityClient, UserRepository userRepository,
-                              PermissionResolver permissionResolver) {
+                              PermissionResolver permissionResolver, UserRulesProperties rules) {
         this.identityClient = identityClient;
         this.userRepository = userRepository;
         this.permissionResolver = permissionResolver;
+        this.rules = rules;
     }
 
     public Mono<Void> sync(String userId) {
@@ -34,7 +36,7 @@ public class ClaimsSynchronizer {
     public Mono<Void> syncHolders(String roleName) {
         return permissionResolver.load()
                 .flatMapMany(permissions -> userRepository.findByRole(roleName)
-                        .flatMap(user -> push(user, permissions), HOLDER_CONCURRENCY))
+                        .flatMap(user -> push(user, permissions), rules.claimsSyncConcurrency()))
                 .then();
     }
 

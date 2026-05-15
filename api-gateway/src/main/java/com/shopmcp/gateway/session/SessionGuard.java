@@ -22,15 +22,14 @@ public class SessionGuard {
     private static final Logger log = LoggerFactory.getLogger(SessionGuard.class);
     private static final String AUTH_TIME = "auth_time";
     private static final String USER_NOT_FOUND = "USER_NOT_FOUND";
-    private static final long MAX_ENTRIES = 100_000;
 
     private final UserAuthClient userAuthClient;
     private final Cache<String, SessionStatusResponse> statuses;
 
     public SessionGuard(UserAuthClient userAuthClient, SessionCheckProperties properties) {
         this.userAuthClient = userAuthClient;
-        this.statuses = Caffeine.newBuilder().expireAfterWrite(properties.cacheTtl()).maximumSize(MAX_ENTRIES)
-                .build();
+        this.statuses = Caffeine.newBuilder().expireAfterWrite(properties.cacheTtl())
+                .maximumSize(properties.cacheSize()).build();
     }
 
     public Mono<Jwt> check(Jwt jwt) {

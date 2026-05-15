@@ -9,6 +9,8 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.shopmcp.user.config.PagingProperties;
+import com.shopmcp.user.web.Paging;
 import com.shopmcp.user.client.FirebaseIdentityClient;
 import com.shopmcp.user.dto.request.SearchRequest;
 import com.shopmcp.user.dto.request.SortDirection;
@@ -28,6 +30,7 @@ import com.shopmcp.user.repository.Tx;
 import com.shopmcp.user.repository.UserQuery;
 import com.shopmcp.user.repository.UserRepository;
 import com.shopmcp.user.security.CurrentUser;
+import com.shopmcp.user.support.PermissionCatalogs;
 import com.shopmcp.user.support.Transactions;
 import com.shopmcp.user.support.Users;
 import java.time.Clock;
@@ -51,9 +54,9 @@ class UserManagementServiceTest {
 
     private static final Instant NOW = Instant.parse("2026-10-14T11:02:44Z");
     private static final CurrentUser ADMIN = new CurrentUser("admin-1", "admin@shopmcp.dev", "Priya",
-            Set.of("USER", "ADMIN"), Set.of());
+            Set.of("USER", "ADMIN"));
     private static final CurrentUser STAFF = new CurrentUser("staff-1", "staff@shopmcp.dev", "Meera",
-            Set.of("USER", "SUPPORT_MANAGER"), Set.of("users:read", "users:manage"));
+            Set.of("USER", "SUPPORT_MANAGER"));
     private static final UpdateUserStatusRequest DISABLE = new UpdateUserStatusRequest(UserStatus.DISABLED, "fraud");
 
     @Mock
@@ -72,7 +75,7 @@ class UserManagementServiceTest {
     void setUp() {
         tx = Transactions.passThrough(transactionRunner);
         service = new UserManagementService(userRepository, transactionRunner, permissionResolver, identityClient,
-                Clock.fixed(NOW, ZoneOffset.UTC));
+                new Paging(new PagingProperties(20, 100)), Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
     @Test
@@ -116,7 +119,7 @@ class UserManagementServiceTest {
         when(userRepository.findById(tx, "user-1")).thenReturn(Mono.just(Users.customer("user-1")));
         when(identityClient.setDisabled("user-1", true)).thenReturn(Mono.empty());
         when(identityClient.revokeRefreshTokens("user-1")).thenReturn(Mono.empty());
-        when(permissionResolver.load()).thenReturn(Mono.just(new RolePermissions(Map.of())));
+        when(permissionResolver.load()).thenReturn(Mono.just(new RolePermissions(Map.of(), PermissionCatalogs.IDS)));
 
         StepVerifier.create(service.changeStatus(STAFF, "user-1", DISABLE))
                 .assertNext(detail -> assertThat(detail.status()).isEqualTo(UserStatus.DISABLED))
@@ -131,7 +134,7 @@ class UserManagementServiceTest {
     void sameStatusWritesNothingAndDoesNotRevoke() {
         when(userRepository.findById(tx, "user-1")).thenReturn(Mono.just(Users.customer("user-1")));
         when(identityClient.setDisabled(anyString(), anyBoolean())).thenReturn(Mono.empty());
-        when(permissionResolver.load()).thenReturn(Mono.just(new RolePermissions(Map.of())));
+        when(permissionResolver.load()).thenReturn(Mono.just(new RolePermissions(Map.of(), PermissionCatalogs.IDS)));
 
         StepVerifier.create(service.changeStatus(ADMIN, "user-1",
                         new UpdateUserStatusRequest(UserStatus.ACTIVE, null)))
@@ -145,7 +148,7 @@ class UserManagementServiceTest {
     void searchCombinesRoleAndSearchToken() {
         when(userRepository.search(any())).thenReturn(Flux.just(Users.customer("user-1")));
         when(userRepository.count(any())).thenReturn(Mono.just(21L));
-        when(permissionResolver.load()).thenReturn(Mono.just(new RolePermissions(Map.of())));
+        when(permissionResolver.load()).thenReturn(Mono.just(new RolePermissions(Map.of(), PermissionCatalogs.IDS)));
 
         StepVerifier.create(service.search(search(1, 20, "email",
                         new UserSearchFilters("Rao", List.of(UserStatus.ACTIVE), "USER", null, null))))
@@ -172,7 +175,7 @@ class UserManagementServiceTest {
     @Test
     void adminPermissionsAreTheFullCatalog() {
         when(userRepository.findById("admin-2")).thenReturn(Mono.just(Users.admin("admin-2")));
-        when(permissionResolver.load()).thenReturn(Mono.just(new RolePermissions(Map.of())));
+        when(permissionResolver.load()).thenReturn(Mono.just(new RolePermissions(Map.of(), PermissionCatalogs.IDS)));
 
         StepVerifier.create(service.detail("admin-2"))
                 .assertNext(detail -> assertThat(detail.permissions()).hasSize(16).isSorted())

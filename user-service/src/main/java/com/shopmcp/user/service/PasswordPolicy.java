@@ -1,5 +1,6 @@
 package com.shopmcp.user.service;
 
+import com.shopmcp.user.config.PasswordProperties;
 import com.shopmcp.user.exception.WeakPasswordException;
 import java.util.regex.Pattern;
 import org.springframework.stereotype.Component;
@@ -8,15 +9,20 @@ import reactor.core.publisher.Mono;
 @Component
 public class PasswordPolicy {
 
-    static final int MIN_LENGTH = 8;
-    static final int MAX_LENGTH = 64;
     private static final Pattern LETTER = Pattern.compile("\\p{L}");
     private static final Pattern DIGIT = Pattern.compile("\\d");
 
+    private final PasswordProperties properties;
+
+    public PasswordPolicy(PasswordProperties properties) {
+        this.properties = properties;
+    }
+
     public Mono<Void> check(String password, String email) {
         return Mono.defer(() -> {
-            if (password.length() < MIN_LENGTH || password.length() > MAX_LENGTH) {
-                return weak("Password must be between " + MIN_LENGTH + " and " + MAX_LENGTH + " characters.");
+            if (password.length() < properties.minLength() || password.length() > properties.maxLength()) {
+                return weak("Password must be between " + properties.minLength() + " and "
+                        + properties.maxLength() + " characters.");
             }
             if (!LETTER.matcher(password).find() || !DIGIT.matcher(password).find()) {
                 return weak("Password must contain at least one letter and one digit.");

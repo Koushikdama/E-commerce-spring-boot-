@@ -30,7 +30,6 @@ import reactor.netty.http.client.HttpClient;
 public class UserAuthClient {
 
     public static final String SERVICE_NAME = "user-service";
-    private static final int CONNECT_TIMEOUT_MILLIS = 1_000;
     private static final String ACCOUNTS_PATH = "/internal/auth/accounts";
     private static final String SESSIONS_PATH = "/internal/auth/sessions";
     private static final String FEDERATED_SESSIONS_PATH = "/internal/auth/federated-sessions";
@@ -44,7 +43,7 @@ public class UserAuthClient {
                           FirebaseAuthProperties properties) {
         this.userService = builder.getIfAvailable(WebClient::builder).clone()
                 .clientConnector(new ReactorClientHttpConnector(HttpClient.create()
-                        .option(ChannelOption.CONNECT_TIMEOUT_MILLIS, CONNECT_TIMEOUT_MILLIS)
+                        .option(ChannelOption.CONNECT_TIMEOUT_MILLIS, gatewayProperties.clientConnectTimeoutMillis())
                         .responseTimeout(properties.timeout())))
                 .baseUrl(gatewayProperties.services().userService())
                 .build();

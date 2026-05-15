@@ -2,28 +2,25 @@ package com.shopmcp.gateway.ratelimit;
 
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
-import java.time.Duration;
+import com.shopmcp.gateway.config.GatewayProperties.RateLimits;
 import java.util.function.LongSupplier;
 
 public class InMemoryTokenBucketRateLimiter {
-
-    private static final Duration IDLE_EXPIRY = Duration.ofMinutes(10);
-    private static final long MAX_TRACKED_KEYS = 100_000;
 
     private final int capacityPerMinute;
     private final LongSupplier clock;
     private final Cache<String, TokenBucket> buckets;
 
-    public InMemoryTokenBucketRateLimiter(int capacityPerMinute) {
-        this(capacityPerMinute, System::nanoTime);
+    public InMemoryTokenBucketRateLimiter(int capacityPerMinute, RateLimits limits) {
+        this(capacityPerMinute, limits, System::nanoTime);
     }
 
-    public InMemoryTokenBucketRateLimiter(int capacityPerMinute, LongSupplier clock) {
+    public InMemoryTokenBucketRateLimiter(int capacityPerMinute, RateLimits limits, LongSupplier clock) {
         this.capacityPerMinute = capacityPerMinute;
         this.clock = clock;
         this.buckets = Caffeine.newBuilder()
-                .expireAfterAccess(IDLE_EXPIRY)
-                .maximumSize(MAX_TRACKED_KEYS)
+                .expireAfterAccess(limits.idleExpiry())
+                .maximumSize(limits.maxTrackedKeys())
                 .build();
     }
 

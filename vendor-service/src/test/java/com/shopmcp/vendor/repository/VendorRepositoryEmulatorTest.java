@@ -219,12 +219,12 @@ class VendorRepositoryEmulatorTest {
                 .expectNextCount(1).expectComplete().verify(TIMEOUT);
 
         VendorSearch approvedAudio = VendorSearch.approvedByStoreName(Optional.of("aud"));
-        StepVerifier.create(vendorRepository.search(approvedAudio, PageQuery.of(0, 10))
+        StepVerifier.create(vendorRepository.search(approvedAudio, new PageQuery(0, 10))
                         .map(vendor -> vendor.profile().storeName()))
                 .expectNext("Acme Audio", "Audio Hub")
                 .expectComplete()
                 .verify(TIMEOUT);
-        StepVerifier.create(vendorRepository.search(approvedAudio, PageQuery.of(1, 1))
+        StepVerifier.create(vendorRepository.search(approvedAudio, new PageQuery(1, 1))
                         .map(vendor -> vendor.profile().storeName()))
                 .expectNext("Audio Hub")
                 .expectComplete()
@@ -239,15 +239,15 @@ class VendorRepositoryEmulatorTest {
         StepVerifier.create(vendorRepository.count(future)).expectNext(0L).expectComplete().verify(TIMEOUT);
         VendorSearch past = new VendorSearch(List.of(VendorStatus.APPROVED), Optional.empty(),
                 VendorSortField.CREATED_AT, true, null, Instant.now().plusSeconds(3600));
-        StepVerifier.create(vendorRepository.search(past, PageQuery.of(0, 10)).count())
+        StepVerifier.create(vendorRepository.search(past, new PageQuery(0, 10)).count())
                 .expectNext(2L).expectComplete().verify(TIMEOUT);
         VendorSearch approvedOrPending = new VendorSearch(List.of(VendorStatus.APPROVED, VendorStatus.PENDING),
                 Optional.empty(), VendorSortField.STORE_NAME, false);
-        StepVerifier.create(vendorRepository.search(approvedOrPending, PageQuery.of(0, 10)).count())
+        StepVerifier.create(vendorRepository.search(approvedOrPending, new PageQuery(0, 10)).count())
                 .expectNext(3L).expectComplete().verify(TIMEOUT);
         VendorSearch pendingOnly = new VendorSearch(List.of(VendorStatus.PENDING), Optional.empty(),
                 VendorSortField.STORE_NAME, false);
-        StepVerifier.create(vendorRepository.search(pendingOnly, PageQuery.of(0, 10)).map(Vendor::id))
+        StepVerifier.create(vendorRepository.search(pendingOnly, new PageQuery(0, 10)).map(Vendor::id))
                 .expectNext(kaveri.id())
                 .expectComplete()
                 .verify(TIMEOUT);

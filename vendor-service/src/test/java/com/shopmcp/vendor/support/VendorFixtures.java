@@ -8,7 +8,6 @@ import com.shopmcp.vendor.entity.StoreProfile;
 import com.shopmcp.vendor.entity.Vendor;
 import com.shopmcp.vendor.entity.VendorStatus;
 import com.shopmcp.vendor.security.CurrentUser;
-import com.shopmcp.vendor.security.SystemRole;
 import java.time.Instant;
 import java.util.Set;
 
@@ -21,7 +20,7 @@ public final class VendorFixtures {
     }
 
     public static CurrentUser currentUser(String userId) {
-        return new CurrentUser(userId, userId + "@example.com", "Test User", Set.of(SystemRole.USER.name()), Set.of());
+        return new CurrentUser(userId, userId + "@example.com", "Test User", Set.of("USER"), Set.of());
     }
 
     public static PickupAddressRequest addressRequest() {

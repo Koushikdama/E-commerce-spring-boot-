@@ -1,8 +1,8 @@
 package com.shopmcp.user.service;
 
+import com.shopmcp.user.config.PermissionCatalogProperties;
 import com.shopmcp.user.exception.FieldViolation;
 import com.shopmcp.user.exception.InvalidPermissionException;
-import com.shopmcp.user.security.Permission;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -17,6 +17,12 @@ public class PermissionSetValidator {
     private static final String NOT_IN_CATALOG = "not in the permission catalog";
     private static final String DUPLICATE = "duplicate permission";
 
+    private final PermissionCatalogProperties catalog;
+
+    public PermissionSetValidator(PermissionCatalogProperties catalog) {
+        this.catalog = catalog;
+    }
+
     public Mono<List<String>> validate(List<String> permissions) {
         return Mono.defer(() -> {
             if (permissions.isEmpty()) {
@@ -27,7 +33,7 @@ public class PermissionSetValidator {
             Set<String> seen = new HashSet<>();
             for (int index = 0; index < permissions.size(); index++) {
                 String value = permissions.get(index);
-                if (value == null || !Permission.isPermission(value)) {
+                if (value == null || !catalog.contains(value)) {
                     violations.add(new FieldViolation(FIELD + "[" + index + "]", NOT_IN_CATALOG, value));
                 } else if (!seen.add(value)) {
                     violations.add(new FieldViolation(FIELD + "[" + index + "]", DUPLICATE, value));

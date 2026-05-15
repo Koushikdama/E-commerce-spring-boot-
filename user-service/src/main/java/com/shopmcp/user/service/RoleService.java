@@ -1,5 +1,6 @@
 package com.shopmcp.user.service;
 
+import com.shopmcp.user.config.PermissionCatalogProperties;
 import com.shopmcp.user.config.UserRulesProperties;
 import com.shopmcp.user.dto.request.CreateRoleRequest;
 import com.shopmcp.user.dto.request.RoleHolderSearchFilters;
@@ -25,14 +26,13 @@ import com.shopmcp.user.repository.RoleRepository;
 import com.shopmcp.user.repository.TransactionRunner;
 import com.shopmcp.user.repository.UserRepository;
 import com.shopmcp.user.security.CurrentUser;
-import com.shopmcp.user.security.Permission;
 import com.shopmcp.user.security.SystemRole;
 import com.shopmcp.user.util.Ids;
 import com.shopmcp.user.util.SearchTokens;
 import com.shopmcp.user.web.PageQuery;
+import com.shopmcp.user.web.Paging;
 import com.shopmcp.user.web.SortQuery;
 import java.time.Clock;
-import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -63,12 +63,15 @@ public class RoleService {
     private final ClaimsSynchronizer claimsSynchronizer;
     private final UserManagementService userManagementService;
     private final UserRulesProperties rules;
+    private final PermissionCatalogProperties catalog;
+    private final Paging paging;
     private final Clock clock;
 
     public RoleService(RoleRepository roleRepository, UserRepository userRepository,
                        RoleAuditRepository roleAuditRepository, TransactionRunner transactionRunner,
                        PermissionSetValidator permissionSetValidator, ClaimsSynchronizer claimsSynchronizer,
-                       UserManagementService userManagementService, UserRulesProperties rules, Clock clock) {
+                       UserManagementService userManagementService, UserRulesProperties rules,
+                       PermissionCatalogProperties catalog, Paging paging, Clock clock) {
         this.roleRepository = roleRepository;
         this.userRepository = userRepository;
         this.roleAuditRepository = roleAuditRepository;
@@ -77,17 +80,19 @@ public class RoleService {
         this.claimsSynchronizer = claimsSynchronizer;
         this.userManagementService = userManagementService;
         this.rules = rules;
+        this.catalog = catalog;
+        this.paging = paging;
         this.clock = clock;
     }
 
     public Flux<PermissionResponse> catalog() {
-        return Flux.fromIterable(Arrays.asList(Permission.values())).map(RoleMapper::toPermissionResponse);
+        return Flux.fromIterable(catalog.catalog()).map(RoleMapper::toPermissionResponse);
     }
 
     public Mono<PageResponse<RoleResponse>> search(SearchRequest<RoleSearchFilters> request) {
         return Mono.defer(() -> {
             RoleSearchFilters filters = request.filtersOr(RoleSearchFilters.NONE);
-            PageQuery pageQuery = request.pageQuery();
+            PageQuery pageQuery = paging.of(request.page(), request.size());
             SortQuery sortQuery = SortQuery.of(request.sort(), SORT_FIELDS, DEFAULT_SORT);
             RoleQuery query = new RoleQuery(filters.type().stream().findFirst().orElse(null),
                     SearchTokens.queryToken(filters.phrase()).orElse(null),
@@ -133,7 +138,7 @@ public class RoleService {
                         .addKeyValue("role", role.name())
                         .addKeyValue("permissions", role.permissions())
                         .log())
-                .map(role -> RoleMapper.toResponse(role, 0));
+                .map(role -> RoleMapper.toResponse(role, 0, catalog.ids()));
     }
 
     public Mono<RoleResponse> update(CurrentUser actor, String roleId, UpdateRoleRequest request) {
@@ -207,7 +212,7 @@ public class RoleService {
     }
 
     private Mono<RoleResponse> toResponse(Role role) {
-        return userRepository.countByRole(role.name()).map(count -> RoleMapper.toResponse(role, count));
+        return userRepository.countByRole(role.name()).map(count -> RoleMapper.toResponse(role, count, catalog.ids()));
     }
 
     private static Map<String, Object> definition(Role role) {

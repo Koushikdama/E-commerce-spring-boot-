@@ -4,11 +4,13 @@ import com.shopmcp.cart.exception.GlobalExceptionHandler;
 import com.shopmcp.cart.exception.ProblemDetailWriter;
 import com.shopmcp.cart.web.CorrelationContextPropagation;
 import com.shopmcp.cart.web.CorrelationIdFilter;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.codec.ServerCodecConfigurer;
 
 @Configuration(proxyBeanMethods = false)
+@EnableConfigurationProperties(ResilienceProperties.class)
 public class WebSupportConfig {
 
     @Bean
@@ -17,8 +19,9 @@ public class WebSupportConfig {
     }
 
     @Bean
-    GlobalExceptionHandler globalExceptionHandler(ProblemDetailWriter problemDetailWriter) {
-        return new GlobalExceptionHandler(problemDetailWriter);
+    GlobalExceptionHandler globalExceptionHandler(ProblemDetailWriter problemDetailWriter,
+                                                  ResilienceProperties resilienceProperties) {
+        return new GlobalExceptionHandler(problemDetailWriter, resilienceProperties);
     }
 
     @Bean

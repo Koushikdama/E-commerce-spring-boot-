@@ -1,5 +1,6 @@
 package com.shopmcp.gateway.client;
 
+import com.shopmcp.gateway.config.GatewayProperties;
 import com.shopmcp.gateway.client.dto.ActionCodeResponse;
 import com.shopmcp.gateway.client.dto.FirebaseSession;
 import com.shopmcp.gateway.client.dto.IdentityErrorResponse;
@@ -31,7 +32,6 @@ import reactor.netty.http.client.HttpClient;
 public class IdentityToolkitClient {
 
     public static final String SERVICE_NAME = "firebase-auth";
-    private static final int CONNECT_TIMEOUT_MILLIS = 1_000;
     private static final String SIGN_IN_PATH = "/v1/accounts:signInWithPassword";
     private static final String TOKEN_PATH = "/v1/token";
     private static final String SEND_OOB_CODE_PATH = "/v1/accounts:sendOobCode";
@@ -54,10 +54,11 @@ public class IdentityToolkitClient {
     private final WebClient secureToken;
     private final FirebaseAuthProperties properties;
 
-    public IdentityToolkitClient(ObjectProvider<WebClient.Builder> builder, FirebaseAuthProperties properties) {
+    public IdentityToolkitClient(ObjectProvider<WebClient.Builder> builder, FirebaseAuthProperties properties,
+                                 GatewayProperties gatewayProperties) {
         WebClient.Builder base = builder.getIfAvailable(WebClient::builder).clone()
                 .clientConnector(new ReactorClientHttpConnector(HttpClient.create()
-                        .option(ChannelOption.CONNECT_TIMEOUT_MILLIS, CONNECT_TIMEOUT_MILLIS)
+                        .option(ChannelOption.CONNECT_TIMEOUT_MILLIS, gatewayProperties.clientConnectTimeoutMillis())
                         .responseTimeout(properties.timeout())));
         this.identityToolkit = base.clone().baseUrl(properties.identityToolkitUrl()).build();
         this.secureToken = base.clone().baseUrl(properties.secureTokenUrl()).build();

@@ -24,16 +24,17 @@ public class EmailLinkSigner {
     private static final String ALGORITHM = "HmacSHA256";
     private static final String ISSUED = "issued";
     private static final String SIGNATURE = "sig";
-    private static final Duration CLOCK_SKEW = Duration.ofMinutes(1);
 
     private final SecretKeySpec key;
     private final Duration linkTtl;
+    private final Duration clockSkew;
     private final String actionUrl;
     private final Clock clock;
 
     public EmailLinkSigner(EmailVerificationProperties properties, OAuth2Properties oauth2, Clock clock) {
         this.key = new SecretKeySpec(properties.signingKey().getBytes(StandardCharsets.UTF_8), ALGORITHM);
         this.linkTtl = properties.linkTtl();
+        this.clockSkew = properties.clockSkew();
         this.actionUrl = oauth2.issuer() + ACTION_PATH;
         this.clock = clock;
     }
@@ -58,7 +59,7 @@ public class EmailLinkSigner {
 
     private LinkStatus statusAt(Instant issued) {
         Instant now = clock.instant();
-        if (issued.isAfter(now.plus(CLOCK_SKEW))) {
+        if (issued.isAfter(now.plus(clockSkew))) {
             return LinkStatus.INVALID;
         }
         return now.isAfter(issued.plus(linkTtl)) ? LinkStatus.EXPIRED : LinkStatus.VALID;

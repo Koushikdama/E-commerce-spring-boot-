@@ -16,23 +16,22 @@ public final class GatewayUsers {
     }
 
     public static Consumer<HttpHeaders> user(String userId) {
-        return headers(userId, List.of(SystemRole.USER.name()), List.of());
+        return headers(userId, List.of(SystemRole.USER.name()));
     }
 
     public static Consumer<HttpHeaders> admin(String userId) {
-        return headers(userId, List.of(SystemRole.USER.name(), SystemRole.ADMIN.name()), List.of());
+        return headers(userId, List.of(SystemRole.USER.name(), SystemRole.ADMIN.name()));
     }
 
-    public static Consumer<HttpHeaders> staff(String userId, String role, List<String> permissions) {
-        return headers(userId, List.of(SystemRole.USER.name(), role), permissions);
+    public static Consumer<HttpHeaders> staff(String userId, String role) {
+        return headers(userId, List.of(SystemRole.USER.name(), role));
     }
 
-    public static Consumer<HttpHeaders> headers(String userId, List<String> roles, List<String> permissions) {
+    public static Consumer<HttpHeaders> headers(String userId, List<String> roles) {
         return headers -> {
             headers.set(GatewayHeaders.USER_ID, userId);
             headers.set(GatewayHeaders.USER_EMAIL, encoded(userId + "@example.com"));
             headers.set(GatewayHeaders.USER_ROLES, String.join(SEPARATOR, roles));
-            headers.set(GatewayHeaders.USER_PERMISSIONS, String.join(SEPARATOR, permissions));
         };
     }
 

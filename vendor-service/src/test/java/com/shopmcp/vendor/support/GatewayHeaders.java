@@ -1,8 +1,7 @@
 package com.shopmcp.vendor.support;
 
 import com.shopmcp.vendor.security.InternalHeaders;
-import com.shopmcp.vendor.security.Permission;
-import com.shopmcp.vendor.security.SystemRole;
+import com.shopmcp.vendor.security.AccessScope;
 import java.util.Arrays;
 import java.util.List;
 import java.util.function.Consumer;
@@ -16,35 +15,35 @@ public final class GatewayHeaders {
     private GatewayHeaders() {
     }
 
-    public static Consumer<HttpHeaders> user(String userId, Permission... permissions) {
-        return caller(userId, List.of(SystemRole.USER.name()), permissions);
+    public static Consumer<HttpHeaders> user(String userId, AccessScope... scopes) {
+        return caller(userId, List.of("USER"), scopes);
     }
 
-    public static Consumer<HttpHeaders> vendor(String userId, Permission... permissions) {
-        return caller(userId, List.of(SystemRole.USER.name(), SystemRole.VENDOR.name()), permissions);
+    public static Consumer<HttpHeaders> vendor(String userId, AccessScope... scopes) {
+        return caller(userId, List.of("USER", "VENDOR"), scopes);
     }
 
-    public static Consumer<HttpHeaders> admin(String userId, Permission... permissions) {
-        return caller(userId, List.of(SystemRole.USER.name(), SystemRole.ADMIN.name()), permissions);
+    public static Consumer<HttpHeaders> admin(String userId, AccessScope... scopes) {
+        return caller(userId, List.of("USER", "ADMIN"), scopes);
     }
 
-    public static Consumer<HttpHeaders> staff(String userId, Permission... permissions) {
-        return caller(userId, List.of(SystemRole.USER.name(), CUSTOM_ROLE), permissions);
+    public static Consumer<HttpHeaders> staff(String userId, AccessScope... scopes) {
+        return caller(userId, List.of("USER", CUSTOM_ROLE), scopes);
     }
 
-    public static Consumer<HttpHeaders> permissions(Permission... permissions) {
-        return headers -> headers.set(InternalHeaders.USER_PERMISSIONS, join(permissions));
+    public static Consumer<HttpHeaders> scopes(AccessScope... scopes) {
+        return headers -> headers.set(InternalHeaders.ACCESS_SCOPE, join(scopes));
     }
 
-    private static Consumer<HttpHeaders> caller(String userId, List<String> roles, Permission... permissions) {
+    private static Consumer<HttpHeaders> caller(String userId, List<String> roles, AccessScope... scopes) {
         return headers -> {
             headers.set(InternalHeaders.USER_ID, userId);
             headers.set(InternalHeaders.USER_ROLES, String.join(",", roles));
-            headers.set(InternalHeaders.USER_PERMISSIONS, join(permissions));
+            headers.set(InternalHeaders.ACCESS_SCOPE, join(scopes));
         };
     }
 
-    private static String join(Permission... permissions) {
-        return Arrays.stream(permissions).map(Permission::value).collect(Collectors.joining(","));
+    private static String join(AccessScope... scopes) {
+        return Arrays.stream(scopes).map(AccessScope::name).collect(Collectors.joining(","));
     }
 }

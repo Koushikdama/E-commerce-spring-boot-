@@ -9,6 +9,18 @@ spring:
     default-property-inclusion: non_null
 
 shopmcp:
+  resilience:
+    default-timeout: 2s
+    connect-timeout: 1s
+    response-timeout: 3s
+    retry-after: 30s
+    retry:
+      max-retries: 2
+      first-backoff: 200ms
+    circuit-breaker:
+      failure-rate-threshold: 50
+      sliding-window-size: 20
+      open-state-duration: 30s
   firebase:
     project-id: cart-service-fef02
     credentials-path: secrets/cart-service.json
@@ -20,6 +32,7 @@ shopmcp:
     max-lines: 50
     max-quantity-per-line: 10
     downstream-timeout: 2s
+    batch-size: 100
 
 management:
   endpoints:

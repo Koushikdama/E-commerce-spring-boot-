@@ -8,6 +8,8 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.shopmcp.user.config.PagingProperties;
+import com.shopmcp.user.web.Paging;
 import com.shopmcp.user.config.UserRulesProperties;
 import com.shopmcp.user.dto.request.CreateRoleRequest;
 import com.shopmcp.user.dto.request.UpdateRoleRequest;
@@ -28,6 +30,7 @@ import com.shopmcp.user.repository.TransactionRunner;
 import com.shopmcp.user.repository.Tx;
 import com.shopmcp.user.repository.UserRepository;
 import com.shopmcp.user.security.CurrentUser;
+import com.shopmcp.user.support.PermissionCatalogs;
 import com.shopmcp.user.support.Transactions;
 import java.time.Clock;
 import java.time.Instant;
@@ -48,7 +51,7 @@ class RoleServiceTest {
 
     private static final Instant NOW = Instant.parse("2026-10-14T11:30:00Z");
     private static final CurrentUser ADMIN = new CurrentUser("admin-1", "admin@shopmcp.dev", "Priya",
-            Set.of("USER", "ADMIN"), Set.of());
+            Set.of("USER", "ADMIN"));
     private static final Role SUPPORT_AGENT = Role.newCustom("role-1", "SUPPORT_AGENT", "Support",
             List.of("orders:read", "users:read"), "admin-1", NOW);
     private static final Role VENDOR = new Role("role-vendor", "VENDOR", null, true, List.of(), null, NOW, NOW);
@@ -73,8 +76,9 @@ class RoleServiceTest {
     void setUp() {
         tx = Transactions.passThrough(transactionRunner);
         service = new RoleService(roleRepository, userRepository, roleAuditRepository, transactionRunner,
-                new PermissionSetValidator(), claimsSynchronizer, userManagementService, new UserRulesProperties(5, 2),
-                Clock.fixed(NOW, ZoneOffset.UTC));
+                new PermissionSetValidator(PermissionCatalogs.CATALOG), claimsSynchronizer, userManagementService,
+                new UserRulesProperties(5, 2, 8), PermissionCatalogs.CATALOG,
+                new Paging(new PagingProperties(20, 100)), Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
     @Test
@@ -196,7 +200,7 @@ class RoleServiceTest {
     }
 
     @Test
-    void catalogListsElevenPermissions() {
+    void catalogListsEveryConfiguredPermission() {
         StepVerifier.create(service.catalog().collectList())
                 .assertNext(permissions -> {
                     assertThat(permissions).hasSize(16);

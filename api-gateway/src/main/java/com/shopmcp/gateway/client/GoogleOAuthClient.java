@@ -1,5 +1,6 @@
 package com.shopmcp.gateway.client;
 
+import com.shopmcp.gateway.config.GatewayProperties;
 import com.shopmcp.gateway.client.dto.GoogleTokenResponse;
 import com.shopmcp.gateway.config.GoogleProperties;
 import com.shopmcp.gateway.exception.DownstreamUnavailableException;
@@ -20,15 +21,15 @@ import reactor.netty.http.client.HttpClient;
 public class GoogleOAuthClient {
 
     public static final String SERVICE_NAME = "google";
-    private static final int CONNECT_TIMEOUT_MILLIS = 1_000;
 
     private final WebClient google;
     private final GoogleProperties properties;
 
-    public GoogleOAuthClient(ObjectProvider<WebClient.Builder> builder, GoogleProperties properties) {
+    public GoogleOAuthClient(ObjectProvider<WebClient.Builder> builder, GoogleProperties properties,
+                             GatewayProperties gatewayProperties) {
         this.google = builder.getIfAvailable(WebClient::builder).clone()
                 .clientConnector(new ReactorClientHttpConnector(HttpClient.create()
-                        .option(ChannelOption.CONNECT_TIMEOUT_MILLIS, CONNECT_TIMEOUT_MILLIS)
+                        .option(ChannelOption.CONNECT_TIMEOUT_MILLIS, gatewayProperties.clientConnectTimeoutMillis())
                         .responseTimeout(properties.timeout())))
                 .build();
         this.properties = properties;

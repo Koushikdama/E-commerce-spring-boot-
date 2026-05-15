@@ -23,6 +23,7 @@ import com.shopmcp.user.repository.UserRepository;
 import com.shopmcp.user.security.CurrentUser;
 import com.shopmcp.user.util.SearchTokens;
 import com.shopmcp.user.web.PageQuery;
+import com.shopmcp.user.web.Paging;
 import com.shopmcp.user.web.SortQuery;
 import java.time.Clock;
 import java.time.Instant;
@@ -46,15 +47,17 @@ public class UserManagementService {
     private final TransactionRunner transactionRunner;
     private final PermissionResolver permissionResolver;
     private final FirebaseIdentityClient identityClient;
+    private final Paging paging;
     private final Clock clock;
 
     public UserManagementService(UserRepository userRepository, TransactionRunner transactionRunner,
                                  PermissionResolver permissionResolver, FirebaseIdentityClient identityClient,
-                                 Clock clock) {
+                                 Paging paging, Clock clock) {
         this.userRepository = userRepository;
         this.transactionRunner = transactionRunner;
         this.permissionResolver = permissionResolver;
         this.identityClient = identityClient;
+        this.paging = paging;
         this.clock = clock;
     }
 
@@ -65,7 +68,7 @@ public class UserManagementService {
             if (filters.hasDateRange() && !DEFAULT_SORT.field().equals(sort.field())) {
                 throw new ValidationException(SORT, CREATED_SORT_REQUIRED, sort.field());
             }
-            return find(filters, sort, request.pageQuery());
+            return find(filters, sort, paging.of(request.page(), request.size()));
         });
     }
 
@@ -73,7 +76,7 @@ public class UserManagementService {
                                                                   SearchRequest<RoleHolderSearchFilters> request) {
         return Mono.defer(() -> find(
                 new UserSearchFilters(null, request.filtersOr(RoleHolderSearchFilters.NONE).status(), role, null, null),
-                SortQuery.of(request.sort(), SORT_FIELDS, DEFAULT_SORT), request.pageQuery()));
+                SortQuery.of(request.sort(), SORT_FIELDS, DEFAULT_SORT), paging.of(request.page(), request.size())));
     }
 
     private Mono<PageResponse<ManagedUserSummaryResponse>> find(UserSearchFilters filters, SortQuery sort,

@@ -11,6 +11,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.shopmcp.user.config.PasswordProperties;
 import com.shopmcp.user.client.FirebaseIdentityClient;
 import com.shopmcp.user.client.dto.IdentityStatus;
 import com.shopmcp.user.client.dto.NewIdentity;
@@ -25,6 +26,7 @@ import com.shopmcp.user.exception.UserNotFoundException;
 import com.shopmcp.user.exception.ValidationException;
 import com.shopmcp.user.repository.FederatedIdentityRepository;
 import com.shopmcp.user.repository.UserRepository;
+import com.shopmcp.user.support.PermissionCatalogs;
 import com.shopmcp.user.support.Users;
 import java.time.Clock;
 import java.time.Instant;
@@ -71,7 +73,7 @@ class AuthServiceFederatedTest {
     @BeforeEach
     void setUp() {
         authService = new AuthService(identityClient, userRepository, federatedIdentityRepository,
-                permissionResolver, claimsSynchronizer, new PasswordPolicy(), notificationPublisher,
+                permissionResolver, claimsSynchronizer, new PasswordPolicy(new PasswordProperties(8, 64)), notificationPublisher,
                 Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
@@ -155,7 +157,7 @@ class AuthServiceFederatedTest {
         when(userRepository.create(any())).thenReturn(Mono.empty());
         when(notificationPublisher.welcome(any())).thenReturn(Mono.empty());
         when(federatedIdentityRepository.link(any())).thenAnswer(call -> Mono.just(call.getArgument(0)));
-        when(permissionResolver.load()).thenReturn(Mono.just(new RolePermissions(Map.of())));
+        when(permissionResolver.load()).thenReturn(Mono.just(new RolePermissions(Map.of(), PermissionCatalogs.IDS)));
         when(userRepository.recordLogin(anyString(), eq(NOW))).thenReturn(Mono.empty());
         when(identityClient.createCustomToken(anyString())).thenReturn(Mono.just(CUSTOM_TOKEN));
 
@@ -199,7 +201,7 @@ class AuthServiceFederatedTest {
         when(userRepository.create(any())).thenReturn(Mono.empty());
         when(notificationPublisher.welcome(any())).thenReturn(Mono.empty());
         when(federatedIdentityRepository.link(any())).thenAnswer(call -> Mono.just(call.getArgument(0)));
-        when(permissionResolver.load()).thenReturn(Mono.just(new RolePermissions(Map.of())));
+        when(permissionResolver.load()).thenReturn(Mono.just(new RolePermissions(Map.of(), PermissionCatalogs.IDS)));
         when(userRepository.recordLogin(anyString(), eq(NOW))).thenReturn(Mono.empty());
         when(identityClient.createCustomToken(anyString())).thenReturn(Mono.just(CUSTOM_TOKEN));
 
@@ -282,7 +284,7 @@ class AuthServiceFederatedTest {
     }
 
     private void stubSession(String uid) {
-        when(permissionResolver.load()).thenReturn(Mono.just(new RolePermissions(Map.of())));
+        when(permissionResolver.load()).thenReturn(Mono.just(new RolePermissions(Map.of(), PermissionCatalogs.IDS)));
         when(userRepository.recordLogin(uid, NOW)).thenReturn(Mono.empty());
         when(identityClient.createCustomToken(uid)).thenReturn(Mono.just(CUSTOM_TOKEN));
     }

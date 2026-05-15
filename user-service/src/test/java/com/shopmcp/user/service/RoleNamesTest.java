@@ -2,6 +2,7 @@ package com.shopmcp.user.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.shopmcp.user.support.PermissionCatalogs;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -20,7 +21,7 @@ class RoleNamesTest {
     @Test
     void claimsLeaveAdminPermissionsToTheGateway() {
         RolePermissions permissions = new RolePermissions(Map.of("SUPPORT_AGENT", Set.of("users:read", "orders:read"),
-                "AUDITOR", Set.of("orders:read", "payments:read")));
+                "AUDITOR", Set.of("orders:read", "payments:read")), PermissionCatalogs.IDS);
 
         assertThat(permissions.claims(List.of("USER", "SUPPORT_AGENT", "AUDITOR")))
                 .containsExactly("orders:read", "payments:read", "users:read");

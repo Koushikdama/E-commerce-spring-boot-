@@ -2,7 +2,6 @@ package com.shopmcp.gateway.config;
 
 import com.shopmcp.gateway.access.AccessRuleAuthorizationManager;
 import com.shopmcp.gateway.security.ShopSecurity;
-import java.time.Duration;
 import java.util.List;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -25,7 +24,6 @@ public class SecurityConfig {
             "Idempotency-Key", "X-Correlation-Id");
     private static final List<String> CORS_EXPOSED = List.of("X-Correlation-Id", HttpHeaders.LOCATION,
             HttpHeaders.RETRY_AFTER);
-    private static final Duration CORS_MAX_AGE = Duration.ofHours(1);
 
     @Bean
     SecurityWebFilterChain gatewaySecurity(ServerHttpSecurity http, ShopSecurity shopSecurity,
@@ -49,7 +47,7 @@ public class SecurityConfig {
         configuration.setAllowedMethods(CORS_METHODS);
         configuration.setAllowedHeaders(CORS_HEADERS);
         configuration.setExposedHeaders(CORS_EXPOSED);
-        configuration.setMaxAge(CORS_MAX_AGE);
+        configuration.setMaxAge(properties.corsMaxAge());
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/**", configuration);
         return source;

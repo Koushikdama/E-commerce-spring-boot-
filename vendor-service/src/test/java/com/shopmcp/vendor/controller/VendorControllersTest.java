@@ -20,14 +20,13 @@ import com.shopmcp.vendor.exception.VendorNotActiveException;
 import com.shopmcp.vendor.exception.VendorNotFoundException;
 import com.shopmcp.vendor.mapper.VendorMapper;
 import com.shopmcp.vendor.security.InternalHeaders;
-import com.shopmcp.vendor.security.Permission;
+import com.shopmcp.vendor.security.AccessScope;
 import com.shopmcp.vendor.service.VendorModerationService;
 import com.shopmcp.vendor.service.VendorService;
 import com.shopmcp.vendor.support.GatewayHeaders;
 import com.shopmcp.vendor.support.VendorFixtures;
 import java.util.List;
 import java.util.Map;
-import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -147,7 +146,7 @@ class VendorControllersTest {
         webTestClient.post().uri("/api/vendors/search")
                 .bodyValue(Map.of("sort", List.of(Map.of("field", "createdAt", "direction", "ASC")),
                         "filters", Map.of("status", List.of("PENDING"))))
-                .headers(GatewayHeaders.staff(STAFF_ID, Permission.VENDORS_READ))
+                .headers(GatewayHeaders.staff(STAFF_ID, AccessScope.ALL))
                 .exchange()
                 .expectStatus().isOk()
                 .expectBody()
@@ -165,7 +164,7 @@ class VendorControllersTest {
 
         webTestClient.post().uri("/api/vendors/search")
                 .bodyValue(Map.of("filters", Map.of("phrase", "audio")))
-                .headers(GatewayHeaders.vendor(USER_A, Permission.VENDORS_MANAGE))
+                .headers(GatewayHeaders.vendor(USER_A))
                 .exchange()
                 .expectStatus().isOk()
                 .expectBody().jsonPath("$.content[0].gstin").doesNotExist();
@@ -194,7 +193,7 @@ class VendorControllersTest {
     void listWithVendorsReadRejectsUnknownStatus() {
         webTestClient.post().uri("/api/vendors/search")
                 .bodyValue(Map.of("filters", Map.of("status", List.of("ACTIVE"))))
-                .headers(GatewayHeaders.permissions(Permission.VENDORS_READ))
+                .headers(GatewayHeaders.scopes(AccessScope.ALL))
                 .exchange()
                 .expectStatus().isBadRequest()
                 .expectBody().jsonPath("$.code").isEqualTo("VALIDATION_FAILED");
@@ -238,7 +237,7 @@ class VendorControllersTest {
                 .thenReturn(Mono.just(VendorMapper.toDetail(pending, List.of(history))));
 
         webTestClient.get().uri("/api/vendors/{id}", VENDOR_ID)
-                .headers(GatewayHeaders.admin(STAFF_ID, Permission.VENDORS_READ, Permission.VENDORS_MANAGE))
+                .headers(GatewayHeaders.admin(STAFF_ID, AccessScope.ALL))
                 .exchange()
                 .expectStatus().isOk()
                 .expectBody()
@@ -254,7 +253,7 @@ class VendorControllersTest {
         when(vendorModerationService.get(VENDOR_ID)).thenReturn(Mono.error(VendorNotFoundException.byId()));
 
         webTestClient.get().uri("/api/vendors/{id}", VENDOR_ID)
-                .headers(GatewayHeaders.permissions(Permission.VENDORS_READ))
+                .headers(GatewayHeaders.scopes(AccessScope.ALL))
                 .exchange()
                 .expectStatus().isNotFound()
                 .expectBody().jsonPath("$.code").isEqualTo("VENDOR_NOT_FOUND");
@@ -313,8 +312,8 @@ class VendorControllersTest {
         when(vendorService.apply(argThat(user -> USER_A.equals(user.userId())
                         && "asha.rao+shop@example.com".equals(user.email())
                         && "Asha Rão".equals(user.name())
-                        && user.isVendor()
-                        && user.hasPermission(Permission.VENDORS_READ)),
+                        && user.roles().contains("VENDOR")
+                        && user.hasScope(AccessScope.ALL)),
                 any()))
                 .thenReturn(Mono.just(response));
 
@@ -323,7 +322,7 @@ class VendorControllersTest {
                 .header(InternalHeaders.USER_EMAIL, "asha.rao%2Bshop%40example.com")
                 .header(InternalHeaders.USER_NAME, "Asha+R%C3%A3o")
                 .header(InternalHeaders.USER_ROLES, "USER,VENDOR")
-                .header(InternalHeaders.USER_PERMISSIONS, "vendors:read")
+                .header(InternalHeaders.ACCESS_SCOPE, "ALL")
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(APPLY_BODY)
                 .exchange()
@@ -344,7 +343,7 @@ class VendorControllersTest {
     }
 
     @Test
-    void permissionsHeaderDecidesFullDetailView() {
+    void scopeHeaderDecidesFullDetailView() {
         when(vendorService.getApproved(VENDOR_ID))
                 .thenReturn(Mono.just(VendorMapper.toPublic(vendor(VendorStatus.APPROVED))));
         when(vendorModerationService.get(VENDOR_ID))
@@ -356,7 +355,7 @@ class VendorControllersTest {
                 .expectStatus().isOk()
                 .expectBody().jsonPath("$.gstin").doesNotExist();
         webTestClient.get().uri("/api/vendors/{id}", VENDOR_ID)
-                .headers(GatewayHeaders.staff(STAFF_ID, Permission.VENDORS_READ))
+                .headers(GatewayHeaders.staff(STAFF_ID, AccessScope.ALL))
                 .exchange()
                 .expectStatus().isOk()
                 .expectBody().jsonPath("$.gstin").isEqualTo(VendorFixtures.GSTIN);
@@ -394,7 +393,7 @@ class VendorControllersTest {
         when(vendorService.getMine(any())).thenReturn(Mono.error(VendorNotFoundException.forCurrentUser()));
 
         webTestClient.get().uri("/api/vendors/me")
-                .headers(GatewayHeaders.user(USER_A, Permission.VENDORS_READ))
+                .headers(GatewayHeaders.user(USER_A, AccessScope.ALL))
                 .exchange()
                 .expectStatus().isNotFound()
                 .expectBody().jsonPath("$.code").isEqualTo("VENDOR_NOT_FOUND");
@@ -422,7 +421,7 @@ class VendorControllersTest {
                 .thenReturn(Mono.just(VendorMapper.toOwner(vendor(VendorStatus.APPROVED))));
 
         webTestClient.put().uri("/api/vendors/me")
-                .headers(GatewayHeaders.vendor(USER_A, Permission.VENDORS_READ))
+                .headers(GatewayHeaders.vendor(USER_A, AccessScope.ALL))
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(UPDATE_BODY)
                 .exchange()
@@ -446,7 +445,7 @@ class VendorControllersTest {
                 .thenReturn(Mono.just(approved));
 
         webTestClient.post().uri("/api/vendors/{id}/approve", VENDOR_ID)
-                .headers(GatewayHeaders.staff(STAFF_ID, Permission.VENDORS_MANAGE))
+                .headers(GatewayHeaders.staff(STAFF_ID))
                 .exchange()
                 .expectStatus().isOk()
                 .expectBody()
@@ -499,7 +498,7 @@ class VendorControllersTest {
     @Test
     void adminPathsNoLongerExist() {
         webTestClient.get().uri("/api/admin/vendors")
-                .headers(GatewayHeaders.admin(STAFF_ID, Permission.VENDORS_READ))
+                .headers(GatewayHeaders.admin(STAFF_ID, AccessScope.ALL))
                 .exchange()
                 .expectStatus().isNotFound();
     }
@@ -526,18 +525,6 @@ class VendorControllersTest {
                 .exchange()
                 .expectStatus().isNotFound()
                 .expectBody().jsonPath("$.code").isEqualTo("VENDOR_NOT_FOUND");
-    }
-
-    @Test
-    void internalBatchRejectsMoreThanHundredIds() {
-        List<String> ids = IntStream.range(0, 101).mapToObj(index -> VENDOR_ID).toList();
-
-        webTestClient.post().uri("/internal/vendors/batch")
-                .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(new BatchBody(ids))
-                .exchange()
-                .expectStatus().isBadRequest()
-                .expectBody().jsonPath("$.code").isEqualTo("VALIDATION_FAILED");
     }
 
     @Test

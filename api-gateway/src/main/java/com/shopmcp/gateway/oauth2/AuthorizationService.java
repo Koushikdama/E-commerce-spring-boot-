@@ -24,16 +24,18 @@ public class AuthorizationService {
     public static final String GRANT_AUTHORIZATION_CODE = "authorization_code";
     public static final String GRANT_REFRESH_TOKEN = "refresh_token";
     private static final String AUTHORIZE_PATH = "/oauth2/authorize";
-    private static final int MAX_STATE_LENGTH = 512;
 
     private final RegisteredClients clients;
     private final AuthorizationStore store;
     private final AuthService authService;
+    private final int maxStateLength;
 
-    public AuthorizationService(RegisteredClients clients, AuthorizationStore store, AuthService authService) {
+    public AuthorizationService(RegisteredClients clients, AuthorizationStore store, AuthService authService,
+                                OAuth2Properties properties) {
         this.clients = clients;
         this.store = store;
         this.authService = authService;
+        this.maxStateLength = properties.maxStateLength();
     }
 
     public AuthorizationOutcome start(AuthorizationParameters parameters) {
@@ -143,7 +145,7 @@ public class AuthorizationService {
 
     private AuthorizationOutcome validate(OAuth2Properties.RegisteredClient client, String redirectUri,
                                           AuthorizationParameters parameters) {
-        if (parameters.state() != null && parameters.state().length() > MAX_STATE_LENGTH) {
+        if (parameters.state() != null && parameters.state().length() > maxStateLength) {
             return new AuthorizationOutcome.Rejected("The state parameter is too long.");
         }
         if (!RESPONSE_TYPE_CODE.equals(parameters.responseType())) {

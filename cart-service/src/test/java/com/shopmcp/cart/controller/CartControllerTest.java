@@ -17,10 +17,10 @@ import com.shopmcp.cart.dto.response.UnavailableItemDto;
 import com.shopmcp.cart.exception.CartItemNotFoundException;
 import com.shopmcp.cart.exception.DownstreamUnavailableException;
 import com.shopmcp.cart.exception.InsufficientStockException;
+import com.shopmcp.cart.exception.MaxQuantityExceededException;
 import com.shopmcp.cart.mapper.CartViewAssembler;
 import com.shopmcp.cart.security.GatewayHeaders;
 import com.shopmcp.cart.security.GatewayUserHeaders;
-import com.shopmcp.cart.security.SecurityConfig;
 import com.shopmcp.cart.security.SecuritySupportConfig;
 import com.shopmcp.cart.service.CartService;
 import com.shopmcp.cart.service.CartViewService;
@@ -37,7 +37,7 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 import reactor.core.publisher.Mono;
 
 @WebFluxTest(controllers = {CartController.class, InternalCartController.class})
-@Import({SecurityConfig.class, WebSupportConfig.class, SecuritySupportConfig.class, InternalClientConfig.class})
+@Import({WebSupportConfig.class, SecuritySupportConfig.class, InternalClientConfig.class})
 class CartControllerTest {
 
     private static final String USER_ID = "3f2b8c1e-5d4a-4e7b-9a10-6c2d8e4f1a22";
@@ -118,15 +118,18 @@ class CartControllerTest {
     }
 
     @Test
-    void quantityAboveTenIsAValidationError() {
+    void quantityAboveTheConfiguredLimitIsRejectedByTheService() {
+        when(cartService.addItem(eq(USER_ID), any()))
+                .thenReturn(Mono.error(MaxQuantityExceededException.limit(10)));
+
         user().post().uri("/api/cart/items")
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue("{\"productId\":\"" + PRODUCT_ID + "\",\"quantity\":12}")
                 .exchange()
                 .expectStatus().isBadRequest()
                 .expectBody()
-                .jsonPath("$.code").isEqualTo("VALIDATION_FAILED")
-                .jsonPath("$.errors[0].field").isEqualTo("quantity");
+                .jsonPath("$.code").isEqualTo("MAX_QUANTITY_EXCEEDED")
+                .jsonPath("$.detail").isEqualTo("The maximum is 10 per product.");
     }
 
     @Test

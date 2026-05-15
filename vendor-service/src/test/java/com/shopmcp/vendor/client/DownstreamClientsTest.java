@@ -21,7 +21,7 @@ import com.shopmcp.vendor.config.DownstreamProperties;
 import com.shopmcp.vendor.config.ServiceUrls;
 import com.shopmcp.vendor.exception.ShopException;
 import com.shopmcp.vendor.security.CurrentUser;
-import com.shopmcp.vendor.security.GatewayAuthentication;
+import com.shopmcp.vendor.security.CurrentUserResolver;
 import com.shopmcp.vendor.security.InternalHeaders;
 import java.time.Duration;
 import java.util.List;
@@ -32,7 +32,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
-import org.springframework.security.core.context.ReactiveSecurityContextHolder;
 import org.springframework.web.reactive.function.client.WebClient;
 import reactor.test.StepVerifier;
 
@@ -65,10 +64,10 @@ class DownstreamClientsTest {
     @BeforeEach
     void setUp() {
         server.resetAll();
-        InternalWebClientFactory factory = new InternalWebClientFactory(WebClient.builder());
+        InternalWebClientFactory factory = new InternalWebClientFactory(WebClient.builder(), TestResilience.PROPERTIES);
         ServiceUrls urls = new ServiceUrls(server.baseUrl(), server.baseUrl(), server.baseUrl());
-        DownstreamProperties properties = new DownstreamProperties(CALL_TIMEOUT);
-        DownstreamGuard guard = new DownstreamGuard();
+        DownstreamProperties properties = new DownstreamProperties(CALL_TIMEOUT, Duration.ofSeconds(1), "VENDOR");
+        DownstreamGuard guard = TestResilience.guard();
         userClient = new UserClient(factory, urls, guard, properties);
         productClient = new ProductClient(factory, urls, guard, properties);
         notificationClient = new NotificationClient(factory, urls, guard, properties);
@@ -96,8 +95,7 @@ class DownstreamClientsTest {
         CurrentUser caller = new CurrentUser(USER_ID, null, null, Set.of("ADMIN"), Set.of());
 
         StepVerifier.create(productClient.setVendorVisibility(VENDOR_ID, true)
-                        .contextWrite(ReactiveSecurityContextHolder.withAuthentication(
-                                new GatewayAuthentication(caller))))
+                        .contextWrite(context -> CurrentUserResolver.withUser(context, caller)))
                 .expectNextCount(1)
                 .expectComplete()
                 .verify(VERIFY_TIMEOUT);

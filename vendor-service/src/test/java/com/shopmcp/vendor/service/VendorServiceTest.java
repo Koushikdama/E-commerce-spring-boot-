@@ -1,5 +1,6 @@
 package com.shopmcp.vendor.service;
 
+import com.shopmcp.vendor.config.VendorLimits;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
@@ -21,6 +22,7 @@ import com.shopmcp.vendor.web.PageQuery;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.ZoneOffset;
+import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
@@ -58,7 +60,7 @@ class VendorServiceTest {
     @BeforeEach
     void setUp() {
         vendorService = new VendorService(vendorRepository, new SlugGenerator(), vendorNotifier,
-                Clock.fixed(VendorFixtures.NOW, ZoneOffset.UTC));
+                Clock.fixed(VendorFixtures.NOW, ZoneOffset.UTC), new VendorLimits(100));
     }
 
     @Test
@@ -268,10 +270,10 @@ class VendorServiceTest {
         Vendor approved = VendorFixtures.vendor(VENDOR_ID, USER_A, "Kaveri Handlooms", "kaveri-handlooms",
                 VendorStatus.APPROVED);
         VendorSearch expected = VendorSearch.approvedByStoreName(Optional.of("handloom"));
-        when(vendorRepository.search(expected, PageQuery.of(0, 10))).thenReturn(Flux.just(approved));
+        when(vendorRepository.search(expected, new PageQuery(0, 10))).thenReturn(Flux.just(approved));
         when(vendorRepository.count(expected)).thenReturn(Mono.just(1L));
 
-        StepVerifier.create(vendorService.listApproved("Handloom", PageQuery.of(0, 10)))
+        StepVerifier.create(vendorService.listApproved("Handloom", new PageQuery(0, 10)))
                 .assertNext(page -> {
                     assertThat(page.totalElements()).isEqualTo(1);
                     assertThat(page.content()).singleElement()
@@ -290,6 +292,15 @@ class VendorServiceTest {
         StepVerifier.create(vendorService.findByIds(List.of(VENDOR_ID, VENDOR_ID)))
                 .assertNext(summary -> assertThat(summary.status()).isEqualTo(VendorStatus.PENDING))
                 .expectComplete()
+                .verify(TIMEOUT);
+    }
+
+    @Test
+    void batchLookupRejectsMoreIdsThanTheConfiguredMaximum() {
+        List<String> ids = Collections.nCopies(101, VENDOR_ID);
+
+        StepVerifier.create(vendorService.findByIds(ids))
+                .expectErrorSatisfies(error -> assertCode(error, "VALIDATION_FAILED"))
                 .verify(TIMEOUT);
     }
 

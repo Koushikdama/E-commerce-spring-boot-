@@ -50,7 +50,7 @@ class RoleAssignmentServiceTest {
 
     private static final Instant NOW = Instant.parse("2026-10-14T10:15:30Z");
     private static final CurrentUser ADMIN = new CurrentUser("admin-1", "admin@shopmcp.dev", "Priya",
-            Set.of("USER", "ADMIN"), Set.of());
+            Set.of("USER", "ADMIN"));
     private static final Role SUPPORT_AGENT = Role.newCustom("role-1", "SUPPORT_AGENT", null,
             List.of("users:read"), "admin-1", NOW);
     private static final Role ADMIN_ROLE = new Role("role-admin", "ADMIN", null, true, List.of(), null, NOW, NOW);

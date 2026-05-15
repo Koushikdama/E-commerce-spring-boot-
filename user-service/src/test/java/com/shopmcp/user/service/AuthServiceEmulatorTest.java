@@ -9,6 +9,8 @@ import com.google.cloud.firestore.Firestore;
 import com.google.firebase.FirebaseApp;
 import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.auth.UserRecord;
+import com.shopmcp.user.config.UserRulesProperties;
+import com.shopmcp.user.config.PasswordProperties;
 import com.shopmcp.user.client.FirebaseIdentityClient;
 import com.shopmcp.user.client.NotificationClient;
 import com.shopmcp.user.client.dto.IdentityStatus;
@@ -27,6 +29,7 @@ import com.shopmcp.user.repository.UserRepository;
 import com.shopmcp.user.repository.support.FirestoreReactive;
 import com.shopmcp.user.support.EmulatorAuth;
 import com.shopmcp.user.support.EmulatorFirestore;
+import com.shopmcp.user.support.PermissionCatalogs;
 import com.shopmcp.user.util.Ids;
 import java.time.Clock;
 import java.time.Instant;
@@ -71,18 +74,18 @@ class AuthServiceEmulatorTest {
         identityClient = new FirebaseIdentityClient(firebaseAuth);
         userRepository = new UserRepository(firestore);
         RoleRepository roleRepository = new RoleRepository(firestore);
-        PermissionResolver permissionResolver = new PermissionResolver(roleRepository);
+        PermissionResolver permissionResolver = new PermissionResolver(roleRepository, PermissionCatalogs.CATALOG);
         ClaimsSynchronizer claimsSynchronizer = new ClaimsSynchronizer(identityClient, userRepository,
-                permissionResolver);
+                permissionResolver, new UserRulesProperties(5, 50, 8));
         NotificationClient notificationClient = mock(NotificationClient.class);
         when(notificationClient.send(any())).thenReturn(Mono.empty());
         Clock clock = Clock.systemUTC();
         authService = new AuthService(identityClient, userRepository, new FederatedIdentityRepository(firestore),
-                permissionResolver, claimsSynchronizer, new PasswordPolicy(),
+                permissionResolver, claimsSynchronizer, new PasswordPolicy(new PasswordProperties(8, 64)),
                 new NotificationPublisher(notificationClient), clock);
         bootstrapService = new BootstrapService(new BootstrapAdminProperties(email("admin"), PASSWORD),
                 roleRepository, userRepository, new RoleAuditRepository(firestore), new TransactionRunner(firestore),
-                identityClient, claimsSynchronizer, new PasswordPolicy(), clock);
+                identityClient, claimsSynchronizer, new PasswordPolicy(new PasswordProperties(8, 64)), clock);
         StepVerifier.create(bootstrapService.seedSystemRoles()).verifyComplete();
     }
 

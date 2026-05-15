@@ -1,5 +1,7 @@
 package com.shopmcp.vendor.service;
 
+import com.shopmcp.vendor.config.PagingProperties;
+import com.shopmcp.vendor.web.Paging;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
@@ -31,7 +33,6 @@ import com.shopmcp.vendor.repository.VendorSearch;
 import com.shopmcp.vendor.repository.VendorSortField;
 import com.shopmcp.vendor.repository.VendorStatusHistoryRepository;
 import com.shopmcp.vendor.security.CurrentUser;
-import com.shopmcp.vendor.security.SystemRole;
 import com.shopmcp.vendor.support.VendorFixtures;
 import com.shopmcp.vendor.web.PageQuery;
 import java.time.Clock;
@@ -61,7 +62,7 @@ class VendorModerationServiceTest {
     private static final String OWNER_ID = "11111111-1111-4111-8111-111111111111";
     private static final String ADMIN_ID = "44444444-4444-4444-8444-444444444444";
     private static final CurrentUser ADMIN = new CurrentUser(ADMIN_ID, "admin@example.com", "Admin",
-            Set.of(SystemRole.ADMIN.name()), Set.of());
+            Set.of("ADMIN"), Set.of());
     private static final String REASON = "Multiple customer complaints";
 
     @Mock
@@ -84,7 +85,8 @@ class VendorModerationServiceTest {
     @BeforeEach
     void setUp() {
         service = new VendorModerationService(vendorRepository, historyRepository, userClient, productClient,
-                vendorNotifier, Clock.fixed(VendorFixtures.NOW, ZoneOffset.UTC));
+                vendorNotifier, Clock.fixed(VendorFixtures.NOW, ZoneOffset.UTC),
+                new Paging(new PagingProperties(20, 100)));
     }
 
     @Test
@@ -117,7 +119,7 @@ class VendorModerationServiceTest {
     @Test
     void adminCannotApproveOrReactivateOwnStore() {
         CurrentUser owner = new CurrentUser(OWNER_ID, "owner@example.com", "Owner",
-                Set.of(SystemRole.ADMIN.name()), Set.of());
+                Set.of("ADMIN"), Set.of());
 
         givenVendor(VendorStatus.PENDING);
         StepVerifier.create(service.approve(VENDOR_ID, owner))
@@ -292,7 +294,7 @@ class VendorModerationServiceTest {
         Vendor vendor = vendor(VendorStatus.PENDING);
         VendorSearch expected = new VendorSearch(List.of(VendorStatus.PENDING), Optional.of("kaveri"),
                 VendorSortField.STORE_NAME, false);
-        when(vendorRepository.search(expected, PageQuery.of(0, 20))).thenReturn(Flux.just(vendor));
+        when(vendorRepository.search(expected, new PageQuery(0, 20))).thenReturn(Flux.just(vendor));
         when(vendorRepository.count(expected)).thenReturn(Mono.just(1L));
 
         StepVerifier.create(service.search(new SearchRequest<>(0, 20,

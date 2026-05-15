@@ -33,8 +33,10 @@ public class AuthRateLimitFilter implements WebFilter, Ordered {
 
     public AuthRateLimitFilter(GatewayProperties properties, ClientKeyResolver keyResolver,
                                RateLimitRejection rejection) {
-        this.authLimiter = new InMemoryTokenBucketRateLimiter(properties.rateLimits().authPerMinute());
-        this.pageLimiter = new InMemoryTokenBucketRateLimiter(properties.rateLimits().userPerMinute());
+        this.authLimiter = new InMemoryTokenBucketRateLimiter(properties.rateLimits().authPerMinute(),
+                properties.rateLimits());
+        this.pageLimiter = new InMemoryTokenBucketRateLimiter(properties.rateLimits().userPerMinute(),
+                properties.rateLimits());
         this.keyResolver = keyResolver;
         this.rejection = rejection;
     }

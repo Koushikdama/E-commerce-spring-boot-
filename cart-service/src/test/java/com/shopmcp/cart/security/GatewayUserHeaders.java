@@ -15,14 +15,14 @@ public final class GatewayUserHeaders {
     }
 
     public static Consumer<HttpHeaders> user(String userId) {
-        return user(userId, List.of(SystemRole.USER.name()), List.of());
+        return user(userId, List.of("USER"), List.of());
     }
 
-    public static Consumer<HttpHeaders> user(String userId, List<String> roles, List<String> permissions) {
+    public static Consumer<HttpHeaders> user(String userId, List<String> roles, List<String> scopes) {
         return headers -> {
             headers.set(GatewayHeaders.USER_ID, userId);
             headers.set(GatewayHeaders.USER_ROLES, String.join(SEPARATOR, roles));
-            headers.set(GatewayHeaders.USER_PERMISSIONS, String.join(SEPARATOR, permissions));
+            headers.set(GatewayHeaders.ACCESS_SCOPE, String.join(SEPARATOR, scopes));
         };
     }
 

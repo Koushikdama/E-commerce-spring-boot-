@@ -6,7 +6,6 @@ import com.shopmcp.vendor.config.DownstreamProperties;
 import com.shopmcp.vendor.config.ServiceUrls;
 import com.shopmcp.vendor.exception.DownstreamUnavailableException;
 import com.shopmcp.vendor.exception.LinkedUserNotFoundException;
-import com.shopmcp.vendor.security.SystemRole;
 import java.time.Duration;
 import org.springframework.stereotype.Component;
 import org.springframework.web.reactive.function.client.WebClient;
@@ -22,6 +21,7 @@ public class UserClient {
     private final WebClient webClient;
     private final DownstreamGuard downstreamGuard;
     private final Duration timeout;
+    private final String vendorRole;
 
     public UserClient(InternalWebClientFactory webClientFactory, ServiceUrls serviceUrls,
                       DownstreamGuard downstreamGuard, DownstreamProperties downstreamProperties) {
@@ -29,12 +29,13 @@ public class UserClient {
                 downstreamProperties.responseTimeout());
         this.downstreamGuard = downstreamGuard;
         this.timeout = downstreamProperties.timeout();
+        this.vendorRole = downstreamProperties.vendorRole();
     }
 
     public Mono<UserSummaryDto> grantVendorRole(String userId) {
         Mono<UserSummaryDto> call = webClient.post()
                 .uri(ROLES_PATH, userId)
-                .bodyValue(RoleChangeRequestDto.grant(SystemRole.VENDOR.name()))
+                .bodyValue(RoleChangeRequestDto.grant(vendorRole))
                 .retrieve()
                 .bodyToMono(UserSummaryDto.class)
                 .onErrorMap(WebClientResponseException.NotFound.class, LinkedUserNotFoundException::new);

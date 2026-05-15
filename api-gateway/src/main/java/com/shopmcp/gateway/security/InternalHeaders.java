@@ -8,9 +8,9 @@ public final class InternalHeaders {
     public static final String USER_EMAIL = "X-User-Email";
     public static final String USER_NAME = "X-User-Name";
     public static final String USER_ROLES = "X-User-Roles";
-    public static final String USER_PERMISSIONS = "X-User-Permissions";
+    public static final String ACCESS_SCOPE = "X-Access-Scope";
     public static final List<String> FORWARDED_USER = List.of(USER_ID, USER_EMAIL, USER_NAME, USER_ROLES,
-            USER_PERMISSIONS);
+            ACCESS_SCOPE);
     public static final String INTERNAL_PATH_PREFIX = "/internal/";
     public static final String INTERNAL_PATH_PATTERN = "/internal/**";
 

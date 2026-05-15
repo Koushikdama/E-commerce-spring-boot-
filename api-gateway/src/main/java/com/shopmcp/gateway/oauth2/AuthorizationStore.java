@@ -14,7 +14,6 @@ import org.springframework.stereotype.Component;
 public class AuthorizationStore {
 
     private static final int RANDOM_BYTES = 32;
-    private static final long MAX_ENTRIES = 10_000;
 
     private final SecureRandom random = new SecureRandom();
     private final Clock clock;
@@ -30,12 +29,13 @@ public class AuthorizationStore {
         this.clock = clock;
         this.requestTtl = properties.authorizationRequestTtl();
         this.codeTtl = properties.authorizationCodeTtl();
-        this.pendingRequests = Caffeine.newBuilder().expireAfterWrite(requestTtl).maximumSize(MAX_ENTRIES).build();
-        this.codes = Caffeine.newBuilder().expireAfterWrite(codeTtl).maximumSize(MAX_ENTRIES).build();
-        this.googleLogins = Caffeine.newBuilder().expireAfterWrite(requestTtl).maximumSize(MAX_ENTRIES).build();
+        long maxEntries = properties.maxPendingEntries();
+        this.pendingRequests = Caffeine.newBuilder().expireAfterWrite(requestTtl).maximumSize(maxEntries).build();
+        this.codes = Caffeine.newBuilder().expireAfterWrite(codeTtl).maximumSize(maxEntries).build();
+        this.googleLogins = Caffeine.newBuilder().expireAfterWrite(requestTtl).maximumSize(maxEntries).build();
         Duration restartTtl = properties.authorizationRestartTtl();
-        this.restarts = Caffeine.newBuilder().expireAfterWrite(restartTtl).maximumSize(MAX_ENTRIES).build();
-        this.googleStateRequests = Caffeine.newBuilder().expireAfterWrite(restartTtl).maximumSize(MAX_ENTRIES)
+        this.restarts = Caffeine.newBuilder().expireAfterWrite(restartTtl).maximumSize(maxEntries).build();
+        this.googleStateRequests = Caffeine.newBuilder().expireAfterWrite(restartTtl).maximumSize(maxEntries)
                 .build();
     }
 

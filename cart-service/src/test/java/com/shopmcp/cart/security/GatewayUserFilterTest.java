@@ -17,10 +17,6 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
-import org.springframework.security.core.Authentication;
-import org.springframework.security.core.GrantedAuthority;
-import org.springframework.security.core.context.ReactiveSecurityContextHolder;
-import org.springframework.security.core.context.SecurityContext;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -41,7 +37,7 @@ class GatewayUserFilterTest {
     @Test
     void gatewayHeadersBecomeTheCurrentUser() {
         webTestClient.get().uri(ME_PATH)
-                .headers(GatewayUserHeaders.user(USER_ID, List.of("USER", "VENDOR"), List.of("orders:read", "users:read")))
+                .headers(GatewayUserHeaders.user(USER_ID, List.of("USER", "VENDOR"), List.of("ALL", "STORE")))
                 .headers(GatewayUserHeaders.profile("asha+shop@example.com", "Asha Rāo Kumar"))
                 .exchange()
                 .expectStatus().isOk()
@@ -50,16 +46,15 @@ class GatewayUserFilterTest {
                 .jsonPath("$.email").isEqualTo("asha+shop@example.com")
                 .jsonPath("$.name").isEqualTo("Asha Rāo Kumar")
                 .jsonPath("$.roles").isEqualTo(List.of("USER", "VENDOR"))
-                .jsonPath("$.permissions").isEqualTo(List.of("orders:read", "users:read"))
-                .jsonPath("$.authorities").isEqualTo(List.of("ROLE_USER", "ROLE_VENDOR"));
+                .jsonPath("$.scopes").isEqualTo(List.of("ALL", "STORE"));
     }
 
     @Test
-    void emptyRolesAndPermissionsMeanNone() {
+    void emptyRolesAndScopesMeanNone() {
         webTestClient.get().uri(ME_PATH)
                 .header(GatewayHeaders.USER_ID, USER_ID)
                 .header(GatewayHeaders.USER_ROLES, "")
-                .header(GatewayHeaders.USER_PERMISSIONS, "")
+                .header(GatewayHeaders.ACCESS_SCOPE, "")
                 .exchange()
                 .expectStatus().isOk()
                 .expectBody()
@@ -67,15 +62,14 @@ class GatewayUserFilterTest {
                 .jsonPath("$.email").doesNotExist()
                 .jsonPath("$.name").doesNotExist()
                 .jsonPath("$.roles").isEmpty()
-                .jsonPath("$.permissions").isEmpty()
-                .jsonPath("$.authorities").isEmpty();
+                .jsonPath("$.scopes").isEmpty();
     }
 
     @Test
     void missingUserIdIsAnonymousAndUnauthorized() {
         webTestClient.get().uri(ME_PATH)
                 .header(GatewayHeaders.USER_ROLES, "ADMIN")
-                .header(GatewayHeaders.USER_PERMISSIONS, "orders:read")
+                .header(GatewayHeaders.ACCESS_SCOPE, "STORE")
                 .exchange()
                 .expectStatus().isUnauthorized()
                 .expectHeader().contentType(MediaType.APPLICATION_PROBLEM_JSON)
@@ -91,18 +85,18 @@ class GatewayUserFilterTest {
     }
 
     @Test
-    void forwardedPermissionGrantsAccess() {
+    void forwardedScopeGrantsAccess() {
         webTestClient.get().uri(ORDERS_PATH)
-                .headers(GatewayUserHeaders.user(USER_ID, List.of("USER"), List.of(" orders:read ", "users:read")))
+                .headers(GatewayUserHeaders.user(USER_ID, List.of("USER"), List.of(" STORE ", "ALL")))
                 .exchange()
                 .expectStatus().isOk()
                 .expectBody(String.class).isEqualTo("orders");
     }
 
     @Test
-    void missingPermissionIsForbidden() {
+    void missingScopeIsForbidden() {
         webTestClient.get().uri(ORDERS_PATH)
-                .headers(GatewayUserHeaders.user(USER_ID, List.of("USER"), List.of("users:read")))
+                .headers(GatewayUserHeaders.user(USER_ID, List.of("USER"), List.of("ALL")))
                 .exchange()
                 .expectStatus().isForbidden()
                 .expectHeader().contentType(MediaType.APPLICATION_PROBLEM_JSON)
@@ -115,7 +109,7 @@ class GatewayUserFilterTest {
         headers.set(GatewayHeaders.USER_ID, USER_ID);
         headers.set(GatewayHeaders.USER_NAME, "100%");
 
-        Optional<CurrentUser> user = GatewayUserFilter.currentUser(headers, Set.of());
+        Optional<CurrentUser> user = GatewayUserFilter.currentUser(headers);
 
         assertThat(user).map(CurrentUser::name).contains("100%");
         assertThat(user).map(CurrentUser::roles).contains(Set.of());
@@ -126,17 +120,15 @@ class GatewayUserFilterTest {
         HttpHeaders headers = new HttpHeaders();
         headers.set(GatewayHeaders.USER_ID, "   ");
 
-        assertThat(GatewayUserFilter.currentUser(headers, Set.of())).isEmpty();
+        assertThat(GatewayUserFilter.currentUser(headers)).isEmpty();
     }
 
-    record UserView(String userId, String email, String name, List<String> roles, List<String> permissions,
-                    List<String> authorities) {
+    record UserView(String userId, String email, String name, List<String> roles, List<String> scopes) {
     }
 
     @Configuration(proxyBeanMethods = false)
     @EnableAutoConfiguration
-    @Import({WebSupportConfig.class, SecuritySupportConfig.class, SecurityConfig.class,
-            TestApplication.SampleController.class})
+    @Import({WebSupportConfig.class, SecuritySupportConfig.class, TestApplication.SampleController.class})
     static class TestApplication {
 
         @RestController
@@ -150,14 +142,13 @@ class GatewayUserFilterTest {
 
             @GetMapping(ME_PATH)
             Mono<UserView> me() {
-                return resolver.currentUser().zipWith(authorities(), (user, authorities) -> new UserView(
-                        user.userId(), user.email(), user.name(), sorted(user.roles()), sorted(user.permissions()),
-                        authorities));
+                return resolver.currentUser().map(user -> new UserView(
+                        user.userId(), user.email(), user.name(), sorted(user.roles()), sorted(user.scopes())));
             }
 
             @GetMapping(ORDERS_PATH)
             Mono<String> orders() {
-                return resolver.hasPermission(Permission.ORDERS_READ)
+                return resolver.hasScope(AccessScope.STORE)
                         .filter(Boolean::booleanValue)
                         .map(granted -> "orders")
                         .switchIfEmpty(Mono.error(() -> new ShopException(ErrorCode.FORBIDDEN, "Not allowed.")));
@@ -166,13 +157,6 @@ class GatewayUserFilterTest {
             @GetMapping(OPEN_PATH)
             Mono<String> open() {
                 return resolver.optionalCurrentUser().map(CurrentUser::userId).defaultIfEmpty("anonymous");
-            }
-
-            private static Mono<List<String>> authorities() {
-                return ReactiveSecurityContextHolder.getContext()
-                        .map(SecurityContext::getAuthentication)
-                        .map(Authentication::getAuthorities)
-                        .map(granted -> granted.stream().map(GrantedAuthority::getAuthority).sorted().toList());
             }
 
             private static List<String> sorted(Set<String> values) {

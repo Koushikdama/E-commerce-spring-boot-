@@ -18,23 +18,24 @@ public class ProductClient {
 
     public static final String SERVICE_NAME = "product-service";
     static final String BATCH_PATH = "/internal/products/batch";
-    static final int BATCH_LIMIT = 100;
 
     private final WebClient webClient;
     private final DownstreamGuard downstreamGuard;
     private final Duration timeout;
+    private final int batchSize;
 
     public ProductClient(InternalWebClientFactory webClientFactory, ServiceUrls serviceUrls,
                          DownstreamGuard downstreamGuard, CartProperties cartProperties) {
         this.webClient = webClientFactory.create(serviceUrls.productService());
         this.downstreamGuard = downstreamGuard;
         this.timeout = cartProperties.downstreamTimeout();
+        this.batchSize = cartProperties.batchSize();
     }
 
     public Flux<ProductSnapshotDto> findByIds(Collection<String> productIds) {
         return Flux.fromIterable(productIds)
                 .distinct()
-                .buffer(BATCH_LIMIT)
+                .buffer(batchSize)
                 .concatMap(this::fetchBatch);
     }
 

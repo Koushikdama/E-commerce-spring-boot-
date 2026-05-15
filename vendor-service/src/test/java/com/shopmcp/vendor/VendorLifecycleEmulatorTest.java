@@ -13,7 +13,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.github.tomakehurst.wiremock.WireMockServer;
 import com.github.tomakehurst.wiremock.client.ResponseDefinitionBuilder;
-import com.shopmcp.vendor.security.Permission;
+import com.shopmcp.vendor.security.AccessScope;
 import com.shopmcp.vendor.support.GatewayHeaders;
 import com.shopmcp.vendor.util.Ids;
 import java.util.List;
@@ -85,7 +85,7 @@ class VendorLifecycleEmulatorTest {
                 .expectStatus().isOk()
                 .expectBody().jsonPath("$.totalElements").isEqualTo(0);
         webTestClient.get().uri("/api/vendors/{id}", vendorId)
-                .headers(GatewayHeaders.admin(ADMIN_ID, Permission.VENDORS_READ))
+                .headers(GatewayHeaders.admin(ADMIN_ID, AccessScope.ALL))
                 .exchange()
                 .expectStatus().isOk()
                 .expectBody()
@@ -94,7 +94,7 @@ class VendorLifecycleEmulatorTest {
                 .jsonPath("$.statusHistory.length()").isEqualTo(1);
         webTestClient.post().uri("/api/vendors/search")
                 .bodyValue(Map.of("filters", Map.of("status", List.of("PENDING"), "phrase", storeName.split(" ")[2])))
-                .headers(GatewayHeaders.admin(ADMIN_ID, Permission.VENDORS_READ))
+                .headers(GatewayHeaders.admin(ADMIN_ID, AccessScope.ALL))
                 .exchange()
                 .expectStatus().isOk()
                 .expectBody()
@@ -103,7 +103,7 @@ class VendorLifecycleEmulatorTest {
                 .jsonPath("$.content[0].status").isEqualTo("PENDING");
 
         webTestClient.post().uri("/api/vendors/{id}/approve", vendorId)
-                .headers(GatewayHeaders.admin(ADMIN_ID, Permission.VENDORS_READ, Permission.VENDORS_MANAGE))
+                .headers(GatewayHeaders.admin(ADMIN_ID, AccessScope.ALL))
                 .exchange()
                 .expectStatus().isOk()
                 .expectBody()
@@ -133,7 +133,7 @@ class VendorLifecycleEmulatorTest {
                 .jsonPath("$.content[0].id").isEqualTo(vendorId);
 
         webTestClient.post().uri("/api/vendors/{id}/suspend", vendorId)
-                .headers(GatewayHeaders.admin(ADMIN_ID, Permission.VENDORS_READ, Permission.VENDORS_MANAGE))
+                .headers(GatewayHeaders.admin(ADMIN_ID, AccessScope.ALL))
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue("{\"reason\":\"Counterfeit complaints\"}")
                 .exchange()
@@ -153,7 +153,7 @@ class VendorLifecycleEmulatorTest {
                 .expectBody().jsonPath("$.code").isEqualTo("VENDOR_NOT_ACTIVE");
 
         webTestClient.post().uri("/api/vendors/{id}/reactivate", vendorId)
-                .headers(GatewayHeaders.admin(ADMIN_ID, Permission.VENDORS_READ, Permission.VENDORS_MANAGE))
+                .headers(GatewayHeaders.admin(ADMIN_ID, AccessScope.ALL))
                 .exchange()
                 .expectStatus().isOk()
                 .expectBody()
@@ -222,7 +222,7 @@ class VendorLifecycleEmulatorTest {
         String vendorId = apply(owner, "Rejected Store " + Ids.newId().substring(0, PROJECT_SUFFIX_LENGTH));
 
         webTestClient.post().uri("/api/vendors/{id}/reject", vendorId)
-                .headers(GatewayHeaders.admin(ADMIN_ID, Permission.VENDORS_READ, Permission.VENDORS_MANAGE))
+                .headers(GatewayHeaders.admin(ADMIN_ID, AccessScope.ALL))
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue("{\"reason\":\"GSTIN does not match\"}")
                 .exchange()
@@ -238,7 +238,7 @@ class VendorLifecycleEmulatorTest {
 
         assertThat(reapplied).isEqualTo(vendorId);
         webTestClient.get().uri("/api/vendors/{id}", vendorId)
-                .headers(GatewayHeaders.admin(ADMIN_ID, Permission.VENDORS_READ))
+                .headers(GatewayHeaders.admin(ADMIN_ID, AccessScope.ALL))
                 .exchange()
                 .expectStatus().isOk()
                 .expectBody()

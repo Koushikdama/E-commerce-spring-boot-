@@ -65,11 +65,10 @@ class UserAndRoleControllersTest extends ControllerTestSupport {
     void supportAgentCanListUsers() {
         when(userManagementService.search(any())).thenReturn(Mono.just(PageResponse.of(List.of(), 0, 20, 0)));
 
-        as(GatewayUsers.staff("staff-1", "SUPPORT_AGENT", List.of("users:read", "orders:read")))
+        as(GatewayUsers.staff("staff-1", "SUPPORT_AGENT"))
                 .post().uri("/api/users/search")
                 .bodyValue(Map.of("sort", List.of(Map.of("field", "email", "direction", "ASC")),
                         "filters", Map.of("phrase", "rao", "role", "USER", "status", List.of("ACTIVE"))))
-                .headers(gateway("users:read", "orders:read"))
                 .exchange()
                 .expectStatus().isOk()
                 .expectBody().jsonPath("$.totalElements").isEqualTo(0);
@@ -79,7 +78,7 @@ class UserAndRoleControllersTest extends ControllerTestSupport {
     void searchParametersAreValidated() {
         as(GatewayUsers.admin("admin-1"))
                 .post().uri("/api/users/search")
-                .bodyValue(Map.of("size", 101))
+                .bodyValue(Map.of("size", 0))
                 .exchange()
                 .expectStatus().isBadRequest()
                 .expectBody().jsonPath(PROBLEM_CODE).isEqualTo("VALIDATION_FAILED");
@@ -98,12 +97,11 @@ class UserAndRoleControllersTest extends ControllerTestSupport {
     }
 
     @Test
-    void statusChangeCarriesGatewayPermissions() {
+    void statusChangeCarriesTheGatewayUser() {
         when(userManagementService.changeStatus(any(), eq("user-1"), any())).thenReturn(Mono.empty());
 
-        as(GatewayUsers.staff("staff-1", "SUPPORT_AGENT", List.of("users:manage")))
+        as(GatewayUsers.staff("staff-1", "SUPPORT_AGENT"))
                 .patch().uri("/api/users/user-1/status")
-                .headers(gateway("users:read", "users:manage"))
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(STATUS_BODY)
                 .exchange()
@@ -112,7 +110,7 @@ class UserAndRoleControllersTest extends ControllerTestSupport {
         ArgumentCaptor<CurrentUser> actor = ArgumentCaptor.forClass(CurrentUser.class);
         verify(userManagementService).changeStatus(actor.capture(), eq("user-1"), any());
         assertThat(actor.getValue().userId()).isEqualTo("staff-1");
-        assertThat(actor.getValue().permissions()).containsExactlyInAnyOrder("users:read", "users:manage");
+        assertThat(actor.getValue().roles()).containsExactlyInAnyOrder("USER", "SUPPORT_AGENT");
     }
 
     @Test
@@ -122,7 +120,6 @@ class UserAndRoleControllersTest extends ControllerTestSupport {
 
         as(GatewayUsers.admin("admin-1"))
                 .patch().uri("/api/users/admin-2/status")
-                .headers(gateway("users:manage"))
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(STATUS_BODY)
                 .exchange()
@@ -148,7 +145,6 @@ class UserAndRoleControllersTest extends ControllerTestSupport {
 
         as(GatewayUsers.admin("admin-1"))
                 .patch().uri("/api/users/user-1/roles")
-                .headers(gateway("roles:manage"))
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(ROLE_BODY)
                 .exchange()
@@ -162,7 +158,6 @@ class UserAndRoleControllersTest extends ControllerTestSupport {
 
         as(GatewayUsers.admin("admin-1"))
                 .get().uri("/api/users/ghost")
-                .headers(gateway("users:read"))
                 .exchange()
                 .expectStatus().isNotFound()
                 .expectBody().jsonPath(PROBLEM_CODE).isEqualTo("USER_NOT_FOUND");
@@ -175,7 +170,6 @@ class UserAndRoleControllersTest extends ControllerTestSupport {
 
         as(GatewayUsers.admin("admin-1"))
                 .get().uri("/api/permissions")
-                .headers(gateway("roles:manage"))
                 .exchange()
                 .expectStatus().isOk()
                 .expectBody().jsonPath("$[0].permission").isEqualTo("users:read");
@@ -188,7 +182,6 @@ class UserAndRoleControllersTest extends ControllerTestSupport {
 
         as(GatewayUsers.admin("admin-1"))
                 .post().uri("/api/roles")
-                .headers(gateway("roles:manage"))
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue("""
                         {"name":"ORDER_MANAGER","permissions":["orders:read"]}""")

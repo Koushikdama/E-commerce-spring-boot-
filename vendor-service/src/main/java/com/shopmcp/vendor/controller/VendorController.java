@@ -8,11 +8,12 @@ import com.shopmcp.vendor.dto.request.VendorSearchFilters;
 import com.shopmcp.vendor.dto.response.PageResponse;
 import com.shopmcp.vendor.dto.response.VendorDetailResponse;
 import com.shopmcp.vendor.dto.response.VendorResponse;
+import com.shopmcp.vendor.security.AccessScope;
 import com.shopmcp.vendor.security.CurrentUserResolver;
-import com.shopmcp.vendor.security.Permission;
 import com.shopmcp.vendor.service.VendorModerationService;
 import com.shopmcp.vendor.service.VendorService;
 import com.shopmcp.vendor.validation.ValidationPatterns;
+import com.shopmcp.vendor.web.Paging;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -40,12 +41,14 @@ public class VendorController {
     private final VendorService vendorService;
     private final VendorModerationService vendorModerationService;
     private final CurrentUserResolver currentUserResolver;
+    private final Paging paging;
 
     public VendorController(VendorService vendorService, VendorModerationService vendorModerationService,
-                            CurrentUserResolver currentUserResolver) {
+                            CurrentUserResolver currentUserResolver, Paging paging) {
         this.vendorService = vendorService;
         this.vendorModerationService = vendorModerationService;
         this.currentUserResolver = currentUserResolver;
+        this.paging = paging;
     }
 
     @PostMapping("/search")
@@ -56,11 +59,11 @@ public class VendorController {
     public Mono<PageResponse<VendorDetailResponse>> search(
             @Valid @RequestBody(required = false) SearchRequest<VendorSearchFilters> body) {
         SearchRequest<VendorSearchFilters> request = SearchRequest.orEmpty(body);
-        return currentUserResolver.hasPermission(Permission.VENDORS_READ)
+        return currentUserResolver.hasScope(AccessScope.ALL)
                 .flatMap(fullView -> fullView
                         ? vendorModerationService.search(request)
                         : vendorService.listApproved(request.filtersOr(VendorSearchFilters.NONE).phrase(),
-                                request.pageQuery()));
+                                paging.of(request.page(), request.size())));
     }
 
     @GetMapping("/{vendorId}")
@@ -71,7 +74,7 @@ public class VendorController {
     public Mono<VendorDetailResponse> getById(
             @PathVariable @Pattern(regexp = ValidationPatterns.UUID, message = ValidationPatterns.UUID_MESSAGE)
             String vendorId) {
-        return currentUserResolver.hasPermission(Permission.VENDORS_READ)
+        return currentUserResolver.hasScope(AccessScope.ALL)
                 .flatMap(fullView -> fullView
                         ? vendorModerationService.get(vendorId)
                         : vendorService.getApproved(vendorId));

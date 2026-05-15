@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.server.PathContainer;
@@ -21,9 +22,10 @@ class AccessPolicyTest {
     private static final AccessProperties.RoleDefinition USER =
             new AccessProperties.RoleDefinition("USER", "Customer", "Everyone", List.of("orders:read:own"));
     private static final AccessProperties.AccessRule ORDERS = new AccessProperties.AccessRule("orders-read",
-            List.of("GET"), List.of("/api/orders", "/api/orders/*"), null, List.of("orders:read", "orders:read:own"));
+            List.of("GET"), List.of("/api/orders", "/api/orders/*"), null, List.of("orders:read", "orders:read:own"),
+            Map.of("ALL", List.of("orders:read")));
     private static final AccessProperties.AccessRule CATCH_ALL = new AccessProperties.AccessRule("public",
-            List.of(), List.of("/api/**"), AccessLevel.PUBLIC, List.of());
+            List.of(), List.of("/api/**"), AccessLevel.PUBLIC, List.of(), Map.of());
 
     @Test
     void firstMatchingRuleWins() {
@@ -50,7 +52,7 @@ class AccessPolicyTest {
     @Test
     void rejectsRulesThatNameUnknownPermissions() {
         AccessProperties.AccessRule broken = new AccessProperties.AccessRule("broken", List.of(),
-                List.of("/api/x"), AccessLevel.PERMISSION, List.of("x:unknown"));
+                List.of("/api/x"), AccessLevel.PERMISSION, List.of("x:unknown"), Map.of());
 
         assertThatThrownBy(() -> policy(List.of(broken)))
                 .isInstanceOf(IllegalStateException.class)
@@ -60,15 +62,46 @@ class AccessPolicyTest {
     @Test
     void rejectsPermissionRulesWithoutPermissions() {
         AccessProperties.AccessRule broken = new AccessProperties.AccessRule("empty", List.of(),
-                List.of("/api/x"), null, List.of());
+                List.of("/api/x"), null, List.of(), Map.of());
 
         assertThatThrownBy(() -> policy(List.of(broken)))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("rule empty needs any-of permissions");
     }
 
+    @Test
+    void scopesComeFromTheMatchedRuleAndTheGlobalList() {
+        AccessPolicy policy = policy(List.of(ORDERS, CATCH_ALL));
+        PathContainer orders = PathContainer.parsePath("/api/orders");
+
+        assertThat(policy.scopes(HttpMethod.GET, orders, jwt(List.of("USER"), List.of("orders:read"))))
+                .containsExactlyInAnyOrder("ALL", "CUSTOMER");
+        assertThat(policy.scopes(HttpMethod.GET, orders, jwt(List.of("USER"), List.of())))
+                .containsExactly("CUSTOMER");
+        assertThat(policy.scopes(HttpMethod.POST, orders, jwt(List.of("USER"), List.of("orders:read"))))
+                .containsExactly("CUSTOMER");
+        assertThat(policy.scopes(HttpMethod.GET, orders, jwt(List.of(), List.of()))).isEmpty();
+    }
+
+    @Test
+    void rejectsScopesThatNameUnknownPermissions() {
+        AccessProperties.AccessRule broken = new AccessProperties.AccessRule("broken", List.of(),
+                List.of("/api/x"), AccessLevel.PUBLIC, List.of(), Map.of("ALL", List.of("x:unknown")));
+
+        assertThatThrownBy(() -> policy(List.of(broken)))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("rule broken scope ALL has unknown permission x:unknown");
+    }
+
+    private static Jwt jwt(List<String> roles, List<String> permissions) {
+        return Jwt.withTokenValue("token").header("alg", "RS256").subject("user-1")
+                .claim("roles", roles)
+                .claim("permissions", permissions)
+                .issuedAt(Instant.now()).expiresAt(Instant.now().plusSeconds(60)).build();
+    }
+
     private static AccessPolicy policy(List<AccessProperties.AccessRule> rules) {
         return new AccessPolicy(new AccessProperties(List.of(ORDERS_READ, ORDERS_READ_OWN, ROLES_MANAGE),
-                List.of(USER), rules));
+                List.of(USER), Map.of("CUSTOMER", List.of("orders:read:own")), rules));
     }
 }
