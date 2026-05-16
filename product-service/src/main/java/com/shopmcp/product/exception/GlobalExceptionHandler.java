@@ -1,5 +1,6 @@
 package com.shopmcp.product.exception;
 
+import com.shopmcp.product.config.ResilienceProperties;
 import jakarta.validation.ConstraintViolationException;
 import java.util.List;
 import java.util.Map;
@@ -11,8 +12,6 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
-import org.springframework.security.access.AccessDeniedException;
-import org.springframework.security.core.AuthenticationException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.support.WebExchangeBindException;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
@@ -32,9 +31,11 @@ public class GlobalExceptionHandler implements WebExceptionHandler, Ordered {
     private static final String GENERIC_ERROR_DETAIL = "An unexpected error occurred.";
 
     private final ProblemDetailWriter writer;
+    private final ResilienceProperties resilienceProperties;
 
-    public GlobalExceptionHandler(ProblemDetailWriter writer) {
+    public GlobalExceptionHandler(ProblemDetailWriter writer, ResilienceProperties resilienceProperties) {
         this.writer = writer;
+        this.resilienceProperties = resilienceProperties;
     }
 
     @Override
@@ -66,10 +67,6 @@ public class GlobalExceptionHandler implements WebExceptionHandler, Ordered {
                             "The request could not be read."));
             case MethodNotAllowedException notAllowed -> ProblemDetailFactory.create(exchange,
                     ErrorCode.METHOD_NOT_ALLOWED, "Method " + notAllowed.getHttpMethod() + " is not allowed.");
-            case AccessDeniedException denied -> ProblemDetailFactory.create(exchange, ErrorCode.FORBIDDEN,
-                    "You are not allowed to perform this action.");
-            case AuthenticationException authentication -> ProblemDetailFactory.create(exchange,
-                    ErrorCode.UNAUTHORIZED, "Authentication is required.");
             case ResponseStatusException status -> statusProblem(exchange, status.getStatusCode());
             default -> unexpected(exchange, error);
         };
@@ -144,7 +141,8 @@ public class GlobalExceptionHandler implements WebExceptionHandler, Ordered {
 
     private void addRetryAfter(Throwable error, HttpHeaders headers) {
         if (error instanceof RetryableShopException retryable) {
-            headers.set(HttpHeaders.RETRY_AFTER, String.valueOf(retryable.retryAfterSeconds()));
+            long seconds = retryable.retryAfterSeconds().orElse(resilienceProperties.retryAfter().toSeconds());
+            headers.set(HttpHeaders.RETRY_AFTER, String.valueOf(seconds));
         }
     }
 }

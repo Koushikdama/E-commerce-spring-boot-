@@ -91,8 +91,9 @@ class NotificationDispatchServiceTest {
     }
 
     private NotificationDispatchService newService(Duration processingTimeout) {
-        EmailProperties emailProperties = new EmailProperties("mock", "ShopMCP <no-reply@shopmcp.dev>", 200);
-        NotificationProperties properties = new NotificationProperties(processingTimeout, 4,
+        EmailProperties emailProperties = new EmailProperties("mock", "ShopMCP <no-reply@shopmcp.dev>", 200,
+                Duration.ofSeconds(5));
+        NotificationProperties properties = new NotificationProperties(processingTimeout, 4, 500,
                 new NotificationProperties.Retention("0 0 3 * * *", "Asia/Kolkata", 90, 30, 1000));
         PushDispatcher pushDispatcher = new PushDispatcher(pushDeviceRepository, pushSender,
                 new PushProperties("mock", 10, 60, 4), meterRegistry);

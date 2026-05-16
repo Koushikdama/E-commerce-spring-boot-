@@ -55,7 +55,7 @@ class WishlistServiceTest {
     @BeforeEach
     void setUp() {
         service = new WishlistService(wishlistRepository, productRepository, productQueryService,
-                new ProductProperties(Duration.ofSeconds(60), 5, new ProductProperties.Images(8, 1), WISHLIST),
+                new ProductProperties(Duration.ofSeconds(60), 10_000, 5, new ProductProperties.Images(8, 1), WISHLIST),
                 new TimeSource(Clock.fixed(NOW, ZoneOffset.UTC)));
     }
 
@@ -83,7 +83,7 @@ class WishlistServiceTest {
 
     @Test
     void hiddenProductIsListedByNameOnly() {
-        PageQuery page = PageQuery.of(0, 20);
+        PageQuery page = new PageQuery(0, 20);
         when(wishlistRepository.findByUser(USER_A, page)).thenReturn(Flux.just(WishlistItem.of(USER_A, product, NOW)));
         when(wishlistRepository.countByUser(USER_A)).thenReturn(Mono.just(1L));
         when(productRepository.findAllById(List.of(PRODUCT_ID)))

@@ -29,8 +29,6 @@ public class GithubImageStorageClient implements ImageStorageClient {
     private static final String RATE_LIMIT_RESET_HEADER = "x-ratelimit-reset";
     private static final String CONTENTS_PATH = "/repos/%s/%s/contents/%s";
     private static final String RAW_PATH = "%s/%s/%s/%s/%s";
-    private static final int CONFLICT_RETRIES = 1;
-    private static final double CONFLICT_JITTER = 0.5;
 
     private final WebClient webClient;
     private final GithubStorageProperties properties;
@@ -82,8 +80,8 @@ public class GithubImageStorageClient implements ImageStorageClient {
     }
 
     private Retry conflictRetry() {
-        return Retry.backoff(CONFLICT_RETRIES, properties.conflictRetryBackoff())
-                .jitter(CONFLICT_JITTER)
+        return Retry.backoff(properties.conflictRetries(), properties.conflictRetryBackoff())
+                .jitter(properties.conflictRetryJitter())
                 .filter(this::isConflict)
                 .onRetryExhaustedThrow((spec, signal) -> signal.failure());
     }

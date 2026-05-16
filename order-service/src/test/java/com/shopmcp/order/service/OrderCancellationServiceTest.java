@@ -32,7 +32,6 @@ import com.shopmcp.order.exception.StockReturnRejectedException;
 import com.shopmcp.order.exception.ValidationException;
 import com.shopmcp.order.mapper.OrderMapper;
 import com.shopmcp.order.security.CurrentUser;
-import com.shopmcp.order.security.Permission;
 import com.shopmcp.order.support.IdempotencyStubs;
 import com.shopmcp.order.support.OrderStore;
 import com.shopmcp.order.support.TestData;
@@ -69,7 +68,7 @@ class OrderCancellationServiceTest {
                 store.repository(), paymentClient, inventoryClient, stateMachine, notifier, new OrderMapper(),
                 new PaymentDetailsPolicy(), TestData.orderProperties(), TestData.CLOCK);
         service = new OrderCancellationService(store.repository(), inventoryClient, paymentClient, payments,
-                stateMachine, notifier, new OrderMapper(), metrics, TestData.CLOCK);
+                stateMachine, notifier, new OrderMapper(), metrics, TestData.CLOCK, TestData.orderProperties());
     }
 
     @Test
@@ -211,7 +210,7 @@ class OrderCancellationServiceTest {
     void managerCancelsAnotherUsersOrderAndSeesTheFullView() {
         Order order = store.save(TestData.pendingOrder(TestData.USER_ID));
 
-        StepVerifier.create(service.cancel(TestData.staff(Permission.ORDERS_MANAGE.value()), order.getId(),
+        StepVerifier.create(service.cancel(TestData.staff("ALL"), order.getId(),
                         "Fraudulent account use"))
                 .assertNext(response -> {
                     assertThat(response.cancellationReason()).isEqualTo(CancellationReason.ADMIN_CANCELLED);
@@ -228,10 +227,10 @@ class OrderCancellationServiceTest {
     void managerMustGiveAReason() {
         Order order = store.save(TestData.pendingOrder(TestData.USER_ID));
 
-        StepVerifier.create(service.cancel(TestData.staff(Permission.ORDERS_MANAGE.value()), order.getId(), null))
+        StepVerifier.create(service.cancel(TestData.staff("ALL"), order.getId(), null))
                 .expectError(ValidationException.class)
                 .verify();
-        StepVerifier.create(service.cancel(TestData.staff(Permission.ORDERS_MANAGE.value()), order.getId(), "  "))
+        StepVerifier.create(service.cancel(TestData.staff("ALL"), order.getId(), "  "))
                 .expectError(ValidationException.class)
                 .verify();
 
@@ -243,7 +242,7 @@ class OrderCancellationServiceTest {
     void managerReasonMustHaveAtLeastFiveCharacters() {
         Order order = store.save(TestData.pendingOrder(TestData.USER_ID));
 
-        StepVerifier.create(service.cancel(TestData.staff(Permission.ORDERS_MANAGE.value()), order.getId(), "no"))
+        StepVerifier.create(service.cancel(TestData.staff("ALL"), order.getId(), "no"))
                 .expectErrorSatisfies(error -> assertThat(error).isInstanceOf(ValidationException.class)
                         .hasMessageContaining("at least 5"))
                 .verify();
@@ -253,7 +252,7 @@ class OrderCancellationServiceTest {
 
     @Test
     void managerCancellingAnUnknownOrderIsNotFound() {
-        StepVerifier.create(service.cancel(TestData.staff(Permission.ORDERS_MANAGE.value()), Ids.newId(),
+        StepVerifier.create(service.cancel(TestData.staff("ALL"), Ids.newId(),
                         "Fraudulent account use"))
                 .expectError(OrderNotFoundException.class)
                 .verify();
@@ -264,7 +263,7 @@ class OrderCancellationServiceTest {
         Order own = store.save(TestData.pendingOrder(TestData.USER_ID));
         Order foreign = store.save(TestData.pendingOrder(TestData.OTHER_USER_ID));
         CurrentUser reader = new CurrentUser(TestData.USER_ID, "asha@example.com", "Asha Rao",
-                Set.of("USER", "SUPPORT_AGENT"), Set.of(Permission.ORDERS_READ.value()));
+                Set.of("USER", "SUPPORT_AGENT"), Set.of());
 
         StepVerifier.create(service.cancel(reader, foreign.getId(), "Fraudulent account use"))
                 .expectError(OrderNotFoundException.class)

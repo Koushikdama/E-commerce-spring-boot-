@@ -1,11 +1,14 @@
 package com.shopmcp.product.controller;
 
 import com.shopmcp.product.config.OpenApiConfig;
+import com.shopmcp.product.dto.request.BulkPriceRequest;
 import com.shopmcp.product.dto.request.CreateProductRequest;
 import com.shopmcp.product.dto.request.UpdateProductRequest;
 import com.shopmcp.product.dto.request.UpdateProductStatusRequest;
+import com.shopmcp.product.dto.response.BulkResultResponse;
 import com.shopmcp.product.dto.response.ManagedProductResponse;
 import com.shopmcp.product.security.CurrentUserResolver;
+import com.shopmcp.product.service.BulkPriceService;
 import com.shopmcp.product.service.ProductManagementService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
@@ -33,11 +36,14 @@ public class ProductManagementController {
 
     private final ProductManagementService productManagementService;
     private final CurrentUserResolver currentUserResolver;
+    private final BulkPriceService bulkPriceService;
 
     public ProductManagementController(ProductManagementService productManagementService,
-                                       CurrentUserResolver currentUserResolver) {
+                                       CurrentUserResolver currentUserResolver,
+                                       BulkPriceService bulkPriceService) {
         this.productManagementService = productManagementService;
         this.currentUserResolver = currentUserResolver;
+        this.bulkPriceService = bulkPriceService;
     }
 
     @PostMapping
@@ -47,6 +53,15 @@ public class ProductManagementController {
         return currentUserResolver.currentUser()
                 .flatMap(user -> productManagementService.create(user, request))
                 .map(product -> ResponseEntity.created(URI.create(PRODUCT_LOCATION + product.id())).body(product));
+    }
+
+    @PostMapping("/bulk/price")
+    @Operation(summary = "Change the price of many products",
+            description = "Sets price and, when given, mrp for products of the caller's own store. Every row is "
+                    + "handled on its own: the answer is 200 with one result per row, and a failed row does not "
+                    + "undo the others. Without mrp the current mrp is kept, raised to the new price if lower.")
+    public Mono<BulkResultResponse> changePrices(@Valid @RequestBody BulkPriceRequest request) {
+        return currentUserResolver.currentUser().flatMap(user -> bulkPriceService.changePrices(user, request));
     }
 
     @PutMapping("/{productId}")

@@ -44,8 +44,8 @@ class VendorClientTest {
     @BeforeEach
     void setUp() {
         server.resetAll();
-        client = new VendorClient(new InternalWebClientFactory(WebClient.builder()),
-                new ServiceUrls(server.baseUrl(), server.baseUrl()), new DownstreamGuard());
+        client = new VendorClient(new InternalWebClientFactory(WebClient.builder(), TestResilience.PROPERTIES),
+                new ServiceUrls(server.baseUrl(), server.baseUrl()), TestResilience.guard());
     }
 
     @Test

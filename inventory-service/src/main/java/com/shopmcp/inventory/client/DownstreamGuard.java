@@ -1,5 +1,6 @@
 package com.shopmcp.inventory.client;
 
+import com.shopmcp.inventory.config.ResilienceProperties;
 import com.shopmcp.inventory.exception.DownstreamTimeoutException;
 import com.shopmcp.inventory.exception.DownstreamUnavailableException;
 import com.shopmcp.inventory.exception.ShopException;
@@ -16,45 +17,43 @@ import reactor.core.publisher.Mono;
 
 public class DownstreamGuard {
 
-    public static final Duration DEFAULT_TIMEOUT = Duration.ofSeconds(2);
-    private static final float FAILURE_RATE_THRESHOLD = 50f;
-    private static final int SLIDING_WINDOW_SIZE = 20;
-    private static final Duration OPEN_STATE_DURATION = Duration.ofSeconds(30);
-
+    private final ResilienceProperties properties;
     private final CircuitBreakerRegistry registry;
 
-    public DownstreamGuard() {
-        this(CircuitBreakerRegistry.of(CircuitBreakerConfig.custom()
-                .failureRateThreshold(FAILURE_RATE_THRESHOLD)
-                .slidingWindowSize(SLIDING_WINDOW_SIZE)
-                .minimumNumberOfCalls(SLIDING_WINDOW_SIZE)
-                .waitDurationInOpenState(OPEN_STATE_DURATION)
+    public DownstreamGuard(ResilienceProperties properties) {
+        ResilienceProperties.CircuitBreaker breaker = properties.circuitBreaker();
+        this.properties = properties;
+        this.registry = CircuitBreakerRegistry.of(CircuitBreakerConfig.custom()
+                .failureRateThreshold(breaker.failureRateThreshold())
+                .slidingWindowSize(breaker.slidingWindowSize())
+                .minimumNumberOfCalls(breaker.slidingWindowSize())
+                .waitDurationInOpenState(breaker.openStateDuration())
                 .recordException(RetryPolicy::isTransient)
-                .build()));
+                .build());
     }
 
-    public DownstreamGuard(CircuitBreakerRegistry registry) {
-        this.registry = registry;
+    public Duration defaultTimeout() {
+        return properties.defaultTimeout();
     }
 
     public <T> Mono<T> read(String service, Mono<T> call) {
-        return read(service, call, DEFAULT_TIMEOUT);
+        return read(service, call, properties.defaultTimeout());
     }
 
     public <T> Mono<T> read(String service, Mono<T> call, Duration timeout) {
         return call.timeout(timeout)
-                .retryWhen(RetryPolicy.transientRetry())
+                .retryWhen(RetryPolicy.transientRetry(properties.retry()))
                 .transformDeferred(CircuitBreakerOperator.of(breaker(service)))
                 .onErrorMap(error -> translate(service, error));
     }
 
     public <T> Flux<T> readMany(String service, Flux<T> call) {
-        return readMany(service, call, DEFAULT_TIMEOUT);
+        return readMany(service, call, properties.defaultTimeout());
     }
 
     public <T> Flux<T> readMany(String service, Flux<T> call, Duration timeout) {
         return call.timeout(timeout)
-                .retryWhen(RetryPolicy.transientRetry())
+                .retryWhen(RetryPolicy.transientRetry(properties.retry()))
                 .transformDeferred(CircuitBreakerOperator.of(breaker(service)))
                 .onErrorMap(error -> translate(service, error));
     }
@@ -64,7 +63,7 @@ public class DownstreamGuard {
     }
 
     public <T> Mono<T> write(String service, Mono<T> call) {
-        return write(service, call, DEFAULT_TIMEOUT);
+        return write(service, call, properties.defaultTimeout());
     }
 
     public <T> Mono<T> write(String service, Mono<T> call, Duration timeout) {

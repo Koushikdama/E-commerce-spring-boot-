@@ -3,6 +3,7 @@ package com.shopmcp.product.service;
 import com.shopmcp.product.client.InventoryClient;
 import com.shopmcp.product.client.dto.CreateInventoryRequestDto;
 import com.shopmcp.product.client.dto.InventoryDto;
+import com.shopmcp.product.config.ProductLimits;
 import com.shopmcp.product.config.ProductProperties;
 import com.shopmcp.product.dto.request.CreateProductRequest;
 import com.shopmcp.product.dto.request.ProductAttributeRequest;
@@ -19,11 +20,12 @@ import com.shopmcp.product.exception.ProductDeactivatedByAdminException;
 import com.shopmcp.product.exception.ProductNotFoundException;
 import com.shopmcp.product.exception.ShopException;
 import com.shopmcp.product.exception.SkuAlreadyExistsException;
+import com.shopmcp.product.exception.ValidationException;
 import com.shopmcp.product.mapper.ProductMapper;
 import com.shopmcp.product.repository.ProductRepository;
 import com.shopmcp.product.repository.UniqueConstraintViolationException;
+import com.shopmcp.product.security.AccessScope;
 import com.shopmcp.product.security.CurrentUser;
-import com.shopmcp.product.security.Permission;
 import com.shopmcp.product.util.Ids;
 import com.shopmcp.product.util.Money;
 import java.math.BigDecimal;
@@ -41,8 +43,11 @@ import reactor.core.publisher.Mono;
 public class ProductManagementService {
 
     private static final Logger log = LoggerFactory.getLogger(ProductManagementService.class);
-    private static final String STATUS_CHANGE_DENIED = "Changing a product's status needs products:moderate or "
-            + StorePermission.STORE_MANAGE + ".";
+    private static final String STATUS_CHANGE_DENIED = "You are not allowed to change this product's status.";
+
+    private static final String INITIAL_STOCK = "initialStock";
+    private static final String LOW_STOCK_THRESHOLD = "lowStockThreshold";
+    private static final String ATTRIBUTES = "attributes";
 
     private final VendorContextService vendorContextService;
     private final ProductModerationService productModerationService;
@@ -52,12 +57,14 @@ public class ProductManagementService {
     private final SlugGenerator slugGenerator;
     private final TimeSource timeSource;
     private final ProductProperties properties;
+    private final ProductLimits limits;
 
     public ProductManagementService(VendorContextService vendorContextService,
                                     ProductModerationService productModerationService,
                                     CategoryService categoryService, ProductRepository productRepository,
                                     InventoryClient inventoryClient, SlugGenerator slugGenerator,
-                                    TimeSource timeSource, ProductProperties properties) {
+                                    TimeSource timeSource, ProductProperties properties,
+                                    ProductLimits limits) {
         this.vendorContextService = vendorContextService;
         this.productModerationService = productModerationService;
         this.categoryService = categoryService;
@@ -66,9 +73,19 @@ public class ProductManagementService {
         this.slugGenerator = slugGenerator;
         this.timeSource = timeSource;
         this.properties = properties;
+        this.limits = limits;
     }
 
     public Mono<ManagedProductResponse> create(CurrentUser user, CreateProductRequest request) {
+        return Mono.defer(() -> {
+            requireAtMost(INITIAL_STOCK, request.initialStock(), limits.maxInitialStock());
+            requireAtMost(LOW_STOCK_THRESHOLD, request.lowStockThreshold(), limits.maxLowStockThreshold());
+            requireAttributeLimit(request.attributes());
+            return createChecked(user, request);
+        });
+    }
+
+    private Mono<ManagedProductResponse> createChecked(CurrentUser user, CreateProductRequest request) {
         String sku = normalizeSku(request.sku());
         return vendorContextService.requireApprovedVendor(user)
                 .flatMap(vendor -> categoryService.requireActiveLeaf(request.categoryId())
@@ -84,6 +101,14 @@ public class ProductManagementService {
     }
 
     public Mono<ManagedProductResponse> update(CurrentUser user, String productId, UpdateProductRequest request) {
+        return Mono.defer(() -> {
+            requireAttributeLimit(request.attributes());
+            return updateChecked(user, productId, request);
+        });
+    }
+
+    private Mono<ManagedProductResponse> updateChecked(CurrentUser user, String productId,
+                                                       UpdateProductRequest request) {
         Product.EditableFields fields = editableFields(request);
         return vendorContextService.requireApprovedVendor(user)
                 .flatMap(vendor -> ownedProduct(productId, vendor.id())
@@ -97,10 +122,10 @@ public class ProductManagementService {
 
     public Mono<ManagedProductResponse> changeStatus(CurrentUser user, String productId,
                                                      UpdateProductStatusRequest request) {
-        if (user.hasPermission(Permission.PRODUCTS_MODERATE)) {
+        if (user.hasScope(AccessScope.ALL)) {
             return productModerationService.changeStatus(user, productId, request);
         }
-        if (user.permissions().contains(StorePermission.STORE_MANAGE)) {
+        if (user.hasScope(AccessScope.STORE)) {
             return changeOwnStatus(user, productId, request);
         }
         return Mono.error(() -> new ShopException(ErrorCode.FORBIDDEN, STATUS_CHANGE_DENIED));
@@ -185,6 +210,19 @@ public class ProductManagementService {
         return new Product.EditableFields(request.name().trim(), Texts.trimToNull(request.description()),
                 Texts.trimToNull(request.brand()), price, mrpOrPrice(request.mrp(), price), request.categoryId(),
                 attributes(request.attributes()));
+    }
+
+    private void requireAttributeLimit(List<ProductAttributeRequest> attributes) {
+        if (attributes != null && attributes.size() > limits.maxAttributes()) {
+            throw new ValidationException(ATTRIBUTES, "size must be between 0 and " + limits.maxAttributes(),
+                    attributes.size());
+        }
+    }
+
+    private static void requireAtMost(String field, Integer value, int max) {
+        if (value != null && value > max) {
+            throw new ValidationException(field, "must be less than or equal to " + max, value);
+        }
     }
 
     private static BigDecimal mrpOrPrice(BigDecimal mrp, BigDecimal price) {

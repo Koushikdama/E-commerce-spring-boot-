@@ -14,6 +14,7 @@ import com.shopmcp.notification.config.ServiceUrls;
 import com.shopmcp.notification.exception.DownstreamUnavailableException;
 import com.shopmcp.notification.exception.UserNotFoundException;
 import com.shopmcp.notification.security.CurrentUser;
+import com.shopmcp.notification.security.CurrentUserResolver;
 import java.util.Set;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -21,8 +22,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
-import org.springframework.security.core.context.ReactiveSecurityContextHolder;
-import org.springframework.security.web.authentication.preauth.PreAuthenticatedAuthenticationToken;
 import org.springframework.web.reactive.function.client.WebClient;
 import reactor.test.StepVerifier;
 
@@ -51,8 +50,8 @@ class UserClientTest {
     @BeforeEach
     void setUp() {
         server.resetAll();
-        client = new UserClient(new InternalWebClientFactory(WebClient.builder()),
-                new ServiceUrls(server.baseUrl(), server.baseUrl()), new DownstreamGuard());
+        client = new UserClient(new InternalWebClientFactory(WebClient.builder(), TestResilience.PROPERTIES),
+                new ServiceUrls(server.baseUrl(), server.baseUrl()), TestResilience.guard());
     }
 
     @Test
@@ -74,11 +73,10 @@ class UserClientTest {
     @Test
     void forwardsCallerUserId() {
         server.stubFor(get(urlEqualTo("/internal/users/" + USER_ID)).willReturn(json(200, USER_JSON)));
-        CurrentUser caller = new CurrentUser("caller-1", "caller@example.com", "Caller", Set.of("USER"), Set.of());
+        CurrentUser caller = new CurrentUser("caller-1", "caller@example.com", "Caller", Set.of("USER"));
 
         StepVerifier.create(client.findById(USER_ID)
-                        .contextWrite(ReactiveSecurityContextHolder.withAuthentication(
-                                new PreAuthenticatedAuthenticationToken(caller, "", Set.of()))))
+                        .contextWrite(context -> CurrentUserResolver.withUser(context, caller)))
                 .expectNextCount(1)
                 .verifyComplete();
 

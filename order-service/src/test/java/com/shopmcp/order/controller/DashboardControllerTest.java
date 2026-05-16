@@ -51,7 +51,7 @@ class DashboardControllerTest extends ControllerTestBase {
 
         search("{\"type\":\"USERS\",\"page\":1,\"size\":5,\"filters\":{\"phrase\":\"asha\","
                         + "\"role\":\"USER\",\"status\":[\"ACTIVE\"]}}",
-                "users:read")
+                "USERS")
                 .expectStatus().isOk()
                 .expectBody()
                 .jsonPath("$.content[0].email").isEqualTo("asha@example.com")
@@ -66,7 +66,7 @@ class DashboardControllerTest extends ControllerTestBase {
         when(queryService.search(any(), any(), any())).thenReturn(Mono.just(PageResponse.of(List.of(), 0, 20, 0)));
 
         search("{\"type\":\"ORDERS\",\"filters\":{\"status\":[\"CONFIRMED\",\"SHIPPED\"],"
-                        + "\"createdFrom\":\"2026-12-01T00:00:00Z\"}}", "orders:read")
+                        + "\"createdFrom\":\"2026-12-01T00:00:00Z\"}}", "ORDERS")
                 .expectStatus().isOk();
         verify(queryService).search(argThat(filter -> filter.status()
                 .equals(List.of(OrderStatus.CONFIRMED, OrderStatus.SHIPPED))
@@ -74,11 +74,11 @@ class DashboardControllerTest extends ControllerTestBase {
     }
 
     @Test
-    void eachTypeNeedsItsOwnReadPermission() {
-        search("{\"type\":\"USERS\"}", "orders:read").expectStatus().isForbidden()
+    void eachTypeNeedsItsOwnScope() {
+        search("{\"type\":\"USERS\"}", "ORDERS").expectStatus().isForbidden()
                 .expectBody().jsonPath(CODE).isEqualTo("FORBIDDEN");
-        search("{\"type\":\"VENDORS\"}", "users:read").expectStatus().isForbidden();
-        search("{\"type\":\"ORDERS\"}", "users:read").expectStatus().isForbidden();
+        search("{\"type\":\"VENDORS\"}", "USERS").expectStatus().isForbidden();
+        search("{\"type\":\"ORDERS\"}", "USERS").expectStatus().isForbidden();
         verify(userClient, never()).search(any());
     }
 
@@ -91,14 +91,14 @@ class DashboardControllerTest extends ControllerTestBase {
                 "{\"type\":\"USERS\",\"filters\":{\"createdFrom\":\"2026-12-02T00:00:00Z\","
                         + "\"createdTo\":\"2026-12-01T00:00:00Z\"}}");
 
-        assertThat(bodies).allSatisfy(body -> search(body, "orders:read", "users:read", "vendors:read")
+        assertThat(bodies).allSatisfy(body -> search(body, "ORDERS", "USERS", "VENDORS")
                 .expectStatus().isBadRequest()
                 .expectBody().jsonPath(CODE).isEqualTo("VALIDATION_FAILED"));
     }
 
-    private WebTestClient.ResponseSpec search(String body, String... permissions) {
+    private WebTestClient.ResponseSpec search(String body, String... scopes) {
         return webTestClient.mutateWith(GatewayHeaders.admin(TestData.ADMIN_ID)).post().uri(SEARCH)
-                .headers(GatewayHeaders.permissions(permissions))
+                .headers(GatewayHeaders.scopes(scopes))
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(body)
                 .exchange();

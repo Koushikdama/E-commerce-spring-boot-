@@ -1,28 +1,35 @@
 package com.shopmcp.inventory.controller;
 
 import com.shopmcp.inventory.config.OpenApiConfig;
+import com.shopmcp.inventory.dto.request.BulkRestockRequest;
 import com.shopmcp.inventory.dto.request.AdjustStockRequest;
 import com.shopmcp.inventory.dto.request.InventorySearchFilters;
 import com.shopmcp.inventory.dto.request.MovementFilter;
 import com.shopmcp.inventory.dto.request.RestockRequest;
 import com.shopmcp.inventory.dto.request.SearchRequest;
 import com.shopmcp.inventory.dto.request.UpdateThresholdRequest;
+import com.shopmcp.inventory.dto.response.BulkResultResponse;
 import com.shopmcp.inventory.dto.response.InventoryResponse;
 import com.shopmcp.inventory.dto.response.PageResponse;
 import com.shopmcp.inventory.dto.response.StockMovementResponse;
+import com.shopmcp.inventory.service.BulkRestockService;
 import com.shopmcp.inventory.service.InventoryAccessService;
 import com.shopmcp.inventory.service.InventoryService;
 import com.shopmcp.inventory.service.StockMovementService;
 import com.shopmcp.inventory.validation.InventorySort;
 import com.shopmcp.inventory.validation.MovementSort;
 import com.shopmcp.inventory.validation.RequestIds;
+import com.shopmcp.inventory.web.CsvExporter;
+import com.shopmcp.inventory.web.CsvTable;
 import com.shopmcp.inventory.web.PageQuery;
+import com.shopmcp.inventory.web.Paging;
 import com.shopmcp.inventory.web.SortQuery;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.hibernate.validator.constraints.UUID;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -40,6 +47,14 @@ import reactor.core.publisher.Mono;
 public class InventoryController {
 
     private static final String PRODUCT_ID = "productId";
+    private static final CsvTable<InventoryResponse> INVENTORY_CSV = CsvTable.<InventoryResponse>create()
+            .column("productId", InventoryResponse::productId)
+            .column("vendorId", InventoryResponse::vendorId)
+            .column("availableQuantity", InventoryResponse::availableQuantity)
+            .column("reservedQuantity", InventoryResponse::reservedQuantity)
+            .column("lowStockThreshold", InventoryResponse::lowStockThreshold)
+            .column("lowStock", InventoryResponse::lowStock)
+            .column("updatedAt", InventoryResponse::updatedAt);
     private static final String READ_RULE = "Gateway rule inventory-read: inventory:read sees every store, "
             + "store:manage sees only the caller's own store.";
     private static final String WRITE_RULE = "Gateway rule inventory-write: store:manage, own store only. "
@@ -48,12 +63,20 @@ public class InventoryController {
     private final InventoryAccessService accessService;
     private final InventoryService inventoryService;
     private final StockMovementService stockMovementService;
+    private final BulkRestockService bulkRestockService;
+    private final CsvExporter csvExporter;
+    private final Paging paging;
 
     public InventoryController(InventoryAccessService accessService, InventoryService inventoryService,
-                               StockMovementService stockMovementService) {
+                               StockMovementService stockMovementService,
+                               BulkRestockService bulkRestockService, CsvExporter csvExporter,
+                               Paging paging) {
         this.accessService = accessService;
         this.inventoryService = inventoryService;
         this.stockMovementService = stockMovementService;
+        this.bulkRestockService = bulkRestockService;
+        this.csvExporter = csvExporter;
+        this.paging = paging;
     }
 
     @PostMapping("/search")
@@ -63,14 +86,17 @@ public class InventoryController {
     public Mono<PageResponse<InventoryResponse>> search(
             @Valid @RequestBody(required = false) SearchRequest<InventorySearchFilters> body) {
         SearchRequest<InventorySearchFilters> request = SearchRequest.orEmpty(body);
-        return Mono.defer(() -> {
-            InventorySearchFilters filters = request.filtersOr(InventorySearchFilters.NONE);
-            PageQuery page = request.pageQuery();
-            SortQuery sort = InventorySort.of(request.sort());
-            return accessService.readScope()
-                    .flatMap(scope -> inventoryService.list(scope, filters.vendorId(),
-                            Boolean.TRUE.equals(filters.lowStockOnly()), sort, page));
-        });
+        return Mono.defer(() -> find(request, paging.of(request.page(), request.size())));
+    }
+
+    @PostMapping(value = "/export", produces = CsvExporter.TEXT_CSV_VALUE)
+    @Operation(summary = "Export inventory as CSV",
+            description = READ_RULE + " The rows POST /api/inventory/search would return."
+                    + CsvExporter.DESCRIPTION)
+    public Mono<ResponseEntity<String>> export(
+            @Valid @RequestBody(required = false) SearchRequest<InventorySearchFilters> body) {
+        SearchRequest<InventorySearchFilters> request = SearchRequest.orEmpty(body);
+        return Mono.defer(() -> csvExporter.export("inventory", INVENTORY_CSV, page -> find(request, page)));
     }
 
     @GetMapping("/{productId}")
@@ -88,10 +114,18 @@ public class InventoryController {
             SearchRequest<MovementFilter> request = SearchRequest.orEmpty(body);
             MovementSort.requireFixed(request.sort());
             MovementFilter filter = request.filtersOr(MovementFilter.NONE);
-            PageQuery pageQuery = request.pageQuery();
+            PageQuery pageQuery = paging.of(request.page(), request.size());
             return accessService.readScope()
                     .flatMap(scope -> stockMovementService.find(scope, productId, filter, pageQuery));
         });
+    }
+
+    @PostMapping("/bulk/restock")
+    @Operation(summary = "Add units to many products of the caller's store",
+            description = WRITE_RULE + " Every row is handled on its own: the answer is 200 with one result "
+                    + "per row, and a failed row does not undo the others. A product may appear only once.")
+    public Mono<BulkResultResponse> restockMany(@Valid @RequestBody BulkRestockRequest request) {
+        return accessService.writeScope().flatMap(scope -> bulkRestockService.restock(scope, request));
     }
 
     @PostMapping("/{productId}/restock")
@@ -126,5 +160,13 @@ public class InventoryController {
             return accessService.writeScope().flatMap(scope ->
                     inventoryService.updateThreshold(scope.vendorId(), productId, request));
         });
+    }
+
+    private Mono<PageResponse<InventoryResponse>> find(SearchRequest<InventorySearchFilters> request, PageQuery page) {
+        InventorySearchFilters filters = request.filtersOr(InventorySearchFilters.NONE);
+        SortQuery sort = InventorySort.of(request.sort());
+        return accessService.readScope()
+                .flatMap(scope -> inventoryService.list(scope, filters.vendorId(),
+                        Boolean.TRUE.equals(filters.lowStockOnly()), sort, page));
     }
 }

@@ -44,7 +44,8 @@ class DashboardServiceTest {
     private final ProductClient productClient = mock(ProductClient.class);
     private final InventoryClient inventoryClient = mock(InventoryClient.class);
     private final DashboardService service = new DashboardService(storeContextService, orderRepository,
-            fulfilmentRepository, userClient, vendorClient, productClient, inventoryClient, TestData.CLOCK);
+            fulfilmentRepository, userClient, vendorClient, productClient, inventoryClient, TestData.CLOCK,
+            TestData.orderProperties());
 
     @BeforeEach
     void setUp() {
@@ -96,8 +97,7 @@ class DashboardServiceTest {
 
     @Test
     void platformDashboardShowsEverySectionToAnAdministrator() {
-        StepVerifier.create(service.platform(user("users:read", "vendors:read", "products:read", "inventory:read",
-                        "orders:read"), null, null))
+        StepVerifier.create(service.platform(user("USERS", "VENDORS", "PRODUCTS", "STOCK", "ORDERS"), null, null))
                 .assertNext(dashboard -> {
                     assertThat(dashboard.users().total()).isEqualTo(2);
                     assertThat(dashboard.vendors().approved()).isEqualTo(1);
@@ -108,8 +108,8 @@ class DashboardServiceTest {
     }
 
     @Test
-    void platformDashboardHidesSectionsWithoutPermission() {
-        StepVerifier.create(service.platform(user("products:read"), null, null))
+    void platformDashboardHidesSectionsWithoutScope() {
+        StepVerifier.create(service.platform(user("PRODUCTS"), null, null))
                 .assertNext(dashboard -> {
                     assertThat(dashboard.products()).isNotNull();
                     assertThat(dashboard.users()).isNull();
@@ -123,7 +123,7 @@ class DashboardServiceTest {
 
     @Test
     void periodMustRunForward() {
-        StepVerifier.create(service.platform(user("orders:read"), TestData.NOW, TestData.NOW))
+        StepVerifier.create(service.platform(user("ORDERS"), TestData.NOW, TestData.NOW))
                 .expectError(ValidationException.class)
                 .verify();
     }
@@ -133,8 +133,8 @@ class DashboardServiceTest {
                 new VendorSummaryDto(TestData.VENDOR_A, TestData.VENDOR_A_USER, "Acme Audio", "APPROVED")));
     }
 
-    private static CurrentUser user(String... permissions) {
+    private static CurrentUser user(String... scopes) {
         return new CurrentUser(TestData.VENDOR_A_USER, "owner@example.com", "Owner", Set.of("USER"),
-                Set.of(permissions));
+                Set.of(scopes));
     }
 }

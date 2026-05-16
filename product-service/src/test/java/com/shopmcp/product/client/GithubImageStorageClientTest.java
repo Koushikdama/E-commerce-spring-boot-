@@ -153,9 +153,9 @@ class GithubImageStorageClientTest {
     private static GithubImageStorageClient client(String token) {
         GithubStorageProperties properties = new GithubStorageProperties(server.baseUrl(),
                 "https://raw.githubusercontent.com", token, "shopmcp-dev", "shopmcp-images", "main", "products",
-                Duration.ofSeconds(5), Duration.ofMillis(10));
+                Duration.ofSeconds(5), Duration.ofSeconds(2), Duration.ofMillis(10), 1, 0.5);
         WebClient webClient = GithubClientConfig.create(WebClient.builder(), properties);
-        return new GithubImageStorageClient(webClient, properties, new DownstreamGuard());
+        return new GithubImageStorageClient(webClient, properties, TestResilience.guard());
     }
 
     private static StoreImageCommand command() {

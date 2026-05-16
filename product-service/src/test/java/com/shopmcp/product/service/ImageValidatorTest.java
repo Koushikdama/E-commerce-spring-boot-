@@ -10,7 +10,7 @@ import org.junit.jupiter.api.Test;
 
 class ImageValidatorTest {
 
-    private final ImageValidator validator = new ImageValidator(new ProductProperties(Duration.ofSeconds(60), 5,
+    private final ImageValidator validator = new ImageValidator(new ProductProperties(Duration.ofSeconds(60), 10_000, 5,
             new ProductProperties.Images(8, 2_097_152), TestData.WISHLIST));
 
     @Test

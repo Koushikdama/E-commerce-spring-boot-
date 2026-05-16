@@ -12,6 +12,7 @@ import org.springframework.validation.annotation.Validated;
 @ConfigurationProperties("shopmcp.notification")
 public record NotificationProperties(@NotNull Duration processingTimeout,
                                      @Positive int emailConcurrency,
+                                     @Positive int maxErrorLength,
                                      @Valid @NotNull Retention retention) {
 
     public record Retention(@NotBlank String cron,

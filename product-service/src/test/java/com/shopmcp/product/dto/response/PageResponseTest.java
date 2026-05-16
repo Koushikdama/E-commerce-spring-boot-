@@ -1,5 +1,7 @@
 package com.shopmcp.product.dto.response;
 
+import com.shopmcp.product.config.PagingProperties;
+import com.shopmcp.product.web.Paging;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -34,9 +36,11 @@ class PageResponseTest {
 
     @Test
     void pageQueryRejectsOversizedPages() {
-        assertThatThrownBy(() -> PageQuery.of(0, 101)).isInstanceOf(ValidationException.class);
-        assertThat(PageQuery.of(null, null)).isEqualTo(new PageQuery(0, 20));
-        assertThat(PageQuery.of(2, 10).offset()).isEqualTo(20);
+        Paging paging = new Paging(new PagingProperties(20, 100));
+        assertThatThrownBy(() -> paging.of(0, 101)).isInstanceOf(ValidationException.class);
+        assertThatThrownBy(() -> new PageQuery(0, 0)).isInstanceOf(ValidationException.class);
+        assertThat(paging.of(null, null)).isEqualTo(new PageQuery(0, 20));
+        assertThat(new PageQuery(2, 10).offset()).isEqualTo(20);
     }
 
     @Test

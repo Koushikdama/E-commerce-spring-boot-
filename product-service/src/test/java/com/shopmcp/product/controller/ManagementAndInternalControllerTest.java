@@ -34,7 +34,6 @@ class ManagementAndInternalControllerTest extends ControllerTestSupport {
 
         webTestClient.mutateWith(asStaff())
                 .post().uri(CATEGORIES)
-                .headers(gateway("categories:manage"))
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue("{\"name\":\"Audio\",\"parentId\":\"" + ELECTRONICS + "\"}")
                 .exchange()
@@ -49,7 +48,6 @@ class ManagementAndInternalControllerTest extends ControllerTestSupport {
 
         webTestClient.mutateWith(asStaff())
                 .delete().uri(CATEGORIES + "/{id}", AUDIO)
-                .headers(gateway("categories:manage"))
                 .exchange()
                 .expectStatus().isEqualTo(409)
                 .expectBody()
@@ -60,7 +58,6 @@ class ManagementAndInternalControllerTest extends ControllerTestSupport {
     void updateWithMalformedIdIsValidationFailure() {
         webTestClient.mutateWith(asStaff())
                 .put().uri(CATEGORIES + "/{id}", "not-a-uuid")
-                .headers(gateway("categories:manage"))
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue("{\"name\":\"Audio\",\"active\":true,\"displayOrder\":0}")
                 .exchange()
@@ -89,7 +86,7 @@ class ManagementAndInternalControllerTest extends ControllerTestSupport {
 
         webTestClient.mutateWith(asStaff())
                 .patch().uri(PRODUCT_STATUS, PRODUCT_ID)
-                .headers(gateway("products:moderate"))
+                .headers(gateway("ALL"))
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue("{\"status\":\"INACTIVE\",\"reason\":\"Counterfeit\"}")
                 .exchange()
@@ -103,7 +100,7 @@ class ManagementAndInternalControllerTest extends ControllerTestSupport {
     void moderationWithMalformedIdIsValidationFailure() {
         webTestClient.mutateWith(asStaff())
                 .patch().uri(PRODUCT_STATUS, "not-a-uuid")
-                .headers(gateway("products:moderate"))
+                .headers(gateway("ALL"))
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue("{\"status\":\"INACTIVE\"}")
                 .exchange()

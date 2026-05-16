@@ -9,13 +9,11 @@ import org.springframework.context.annotation.Configuration;
 @Configuration(proxyBeanMethods = false)
 public class VendorCacheConfig {
 
-    private static final long MAX_ENTRIES = 10_000;
-
     @Bean
     AsyncCache<String, VendorSummaryDto> vendorCache(ProductProperties properties) {
         return Caffeine.newBuilder()
                 .expireAfterWrite(properties.vendorCacheTtl())
-                .maximumSize(MAX_ENTRIES)
+                .maximumSize(properties.vendorCacheSize())
                 .buildAsync();
     }
 }

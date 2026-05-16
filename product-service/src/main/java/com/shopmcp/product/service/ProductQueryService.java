@@ -20,6 +20,7 @@ import com.shopmcp.product.repository.ProductRepository;
 import com.shopmcp.product.repository.ProductSortField;
 import com.shopmcp.product.util.Money;
 import com.shopmcp.product.web.PageQuery;
+import com.shopmcp.product.web.Paging;
 import com.shopmcp.product.web.SortQuery;
 import java.math.BigDecimal;
 import java.util.List;
@@ -48,12 +49,14 @@ public class ProductQueryService {
     private final ProductRepository productRepository;
     private final CategoryService categoryService;
     private final CatalogEnrichmentService enrichmentService;
+    private final Paging paging;
 
     public ProductQueryService(ProductRepository productRepository, CategoryService categoryService,
-                               CatalogEnrichmentService enrichmentService) {
+                               CatalogEnrichmentService enrichmentService, Paging paging) {
         this.productRepository = productRepository;
         this.categoryService = categoryService;
         this.enrichmentService = enrichmentService;
+        this.paging = paging;
     }
 
     public Mono<PageResponse<ProductSummaryResponse>> search(SearchRequest<ProductSearchFilters> request,
@@ -62,7 +65,7 @@ public class ProductQueryService {
             ProductSearchFilters criteria = request.filtersOr(ProductSearchFilters.NONE);
             String vendorId = resolveVendorId(criteria, viewer);
             CatalogView view = viewer.viewOf(vendorId);
-            PageQuery page = request.pageQuery();
+            PageQuery page = paging.of(request.page(), request.size());
             requireValidDateRange(criteria);
             SortQuery sort = resolveSort(request.sort(), criteria, view);
             KeywordFilter keyword = KeywordFilter.of(criteria.phrase());

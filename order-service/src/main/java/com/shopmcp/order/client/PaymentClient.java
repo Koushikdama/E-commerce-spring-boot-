@@ -19,7 +19,6 @@ public class PaymentClient {
     static final String SERVICE = "payment-service";
     private static final String PAYMENTS_PATH = "/internal/payments";
     private static final String REFUNDS_PATH = "/internal/payments/{paymentId}/refunds";
-    private static final Duration RESPONSE_TIMEOUT_MARGIN = Duration.ofSeconds(1);
     private static final String DEFAULT_INVALID_DETAILS = "The payment details are invalid.";
 
     private final WebClient webClient;
@@ -29,7 +28,7 @@ public class PaymentClient {
     public PaymentClient(InternalWebClientFactory factory, ServiceUrls urls, DownstreamGuard guard,
                          ClientProperties properties) {
         this.timeout = properties.paymentTimeout();
-        this.webClient = factory.create(urls.paymentService(), timeout.plus(RESPONSE_TIMEOUT_MARGIN));
+        this.webClient = factory.create(urls.paymentService(), properties.paymentResponseTimeout());
         this.guard = guard;
     }
 

@@ -1,14 +1,12 @@
 package com.shopmcp.product;
 
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
-import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noMethods;
 
 import com.tngtech.archunit.core.importer.ImportOption;
 import com.tngtech.archunit.junit.AnalyzeClasses;
 import com.tngtech.archunit.junit.ArchTest;
 import com.tngtech.archunit.lang.ArchRule;
 import com.tngtech.archunit.library.GeneralCodingRules;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.RestController;
 
 @AnalyzeClasses(packages = "com.shopmcp.product", importOptions = ImportOption.DoNotIncludeTests.class)
@@ -40,10 +38,8 @@ class ArchitectureTest {
     static final ArchRule noStandardStreams = GeneralCodingRules.NO_CLASSES_SHOULD_ACCESS_STANDARD_STREAMS;
 
     @ArchTest
-    static final ArchRule noClassIsPermissionGuarded = noClasses().should().beAnnotatedWith(PreAuthorize.class);
-
-    @ArchTest
-    static final ArchRule noMethodIsPermissionGuarded = noMethods().should().beAnnotatedWith(PreAuthorize.class);
+    static final ArchRule NO_CLASS_USES_SPRING_SECURITY = noClasses()
+            .should().dependOnClassesThat().resideInAPackage("org.springframework.security..");
 
     @ArchTest
     static final ArchRule noRoleNamedControllers = noClasses().that().areAnnotatedWith(RestController.class)

@@ -37,7 +37,7 @@ public final class TestData {
 
     public static CurrentUser vendorUser(String userId) {
         return new CurrentUser(userId, "vendor@example.com", "Vendor", Set.of("USER", "VENDOR"),
-                Set.of("store:manage"));
+                Set.of("STORE"));
     }
 
     public static CurrentUser customer(String userId) {
@@ -46,7 +46,7 @@ public final class TestData {
 
     public static CurrentUser moderator() {
         return new CurrentUser("33333333-3333-4333-8333-333333333333", "moderator@example.com", "Moderator",
-                Set.of("ADMIN"), Set.of("products:moderate", "reviews:moderate"));
+                Set.of("ADMIN"), Set.of("ALL"));
     }
 
     public static VendorSummaryDto vendor(String vendorId, String userId, String status) {

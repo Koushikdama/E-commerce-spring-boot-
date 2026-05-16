@@ -35,7 +35,8 @@ class CouponEmulatorTest {
     static void connect() {
         firestore = EmulatorFirestore.create();
         coupons = new CouponRepository(firestore);
-        orders = new OrderRepository(firestore, new OrderDocumentMapper(), new FulfilmentDocumentMapper());
+        orders = new OrderRepository(firestore, new OrderDocumentMapper(), new FulfilmentDocumentMapper(),
+                TestData.orderProperties());
     }
 
     @AfterAll

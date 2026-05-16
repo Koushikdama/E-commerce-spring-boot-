@@ -2,7 +2,6 @@ package com.shopmcp.inventory.architecture;
 
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noFields;
-import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noMethods;
 
 import com.tngtech.archunit.core.importer.ImportOption;
 import com.tngtech.archunit.junit.AnalyzeClasses;
@@ -10,7 +9,6 @@ import com.tngtech.archunit.junit.ArchTest;
 import com.tngtech.archunit.lang.ArchRule;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -42,12 +40,8 @@ class ArchitectureTest {
             .orShould().beAnnotatedWith(Value.class);
 
     @ArchTest
-    static final ArchRule noClassUsesPreAuthorize = noClasses()
-            .should().beAnnotatedWith(PreAuthorize.class);
-
-    @ArchTest
-    static final ArchRule noMethodUsesPreAuthorize = noMethods()
-            .should().beAnnotatedWith(PreAuthorize.class);
+    static final ArchRule noClassUsesSpringSecurity = noClasses()
+            .should().dependOnClassesThat().resideInAPackage("org.springframework.security..");
 
     @ArchTest
     static final ArchRule noControllerIsNamedAfterARole = noClasses()

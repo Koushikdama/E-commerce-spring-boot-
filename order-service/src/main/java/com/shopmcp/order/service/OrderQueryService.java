@@ -11,8 +11,8 @@ import com.shopmcp.order.repository.OrderRepository;
 import com.shopmcp.order.repository.OrderSearchCriteria;
 import com.shopmcp.order.repository.OrderSort;
 import com.shopmcp.order.repository.OrderSortField;
+import com.shopmcp.order.security.AccessScope;
 import com.shopmcp.order.security.CurrentUser;
-import com.shopmcp.order.security.Permission;
 import com.shopmcp.order.web.PageQuery;
 import com.shopmcp.order.web.SortQuery;
 import java.util.List;
@@ -32,8 +32,7 @@ public class OrderQueryService {
     private static final String VENDOR_ID = "filters.vendorId";
     private static final String FROM = "filters.createdFrom";
     private static final String TO = "filters.createdTo";
-    private static final String READ_ALL_REQUIRED = "filter requires the " + Permission.ORDERS_READ.value()
-            + " permission";
+    private static final String READ_ALL_REQUIRED = "filter is only for callers with access to all records";
     private static final Map<String, OrderSortField> SORT_MAPPING = Map.of(SORT_CREATED_AT, OrderSortField.CREATED_AT,
             SORT_TOTAL_AMOUNT, OrderSortField.TOTAL_AMOUNT);
 
@@ -47,7 +46,7 @@ public class OrderQueryService {
 
     public Mono<PageResponse<OrderSummaryResponse>> list(CurrentUser caller, OrderFilter filter, PageQuery page,
                                                          SortQuery sort) {
-        if (caller.hasPermission(Permission.ORDERS_READ)) {
+        if (caller.hasScope(AccessScope.ALL)) {
             return search(filter, page, sort);
         }
         return Mono.defer(() -> {
@@ -57,7 +56,7 @@ public class OrderQueryService {
     }
 
     public Mono<OrderResponse> get(CurrentUser caller, String orderId) {
-        if (caller.hasPermission(Permission.ORDERS_READ)) {
+        if (caller.hasScope(AccessScope.ALL)) {
             return getAny(orderId);
         }
         return getForUser(caller.userId(), orderId);

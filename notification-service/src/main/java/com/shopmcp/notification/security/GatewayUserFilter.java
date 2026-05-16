@@ -2,51 +2,53 @@ package com.shopmcp.notification.security;
 
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
+import org.springframework.core.Ordered;
 import org.springframework.http.HttpHeaders;
-import org.springframework.security.core.Authentication;
-import org.springframework.security.core.GrantedAuthority;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
-import org.springframework.security.core.context.ReactiveSecurityContextHolder;
-import org.springframework.security.web.authentication.preauth.PreAuthenticatedAuthenticationToken;
 import org.springframework.web.server.ServerWebExchange;
 import org.springframework.web.server.WebFilter;
 import org.springframework.web.server.WebFilterChain;
 import reactor.core.publisher.Mono;
 
-public class GatewayUserFilter implements WebFilter {
+public class GatewayUserFilter implements WebFilter, Ordered {
 
-    private static final String NO_CREDENTIALS = "";
+    public static final int ORDER = Ordered.HIGHEST_PRECEDENCE + 20;
+    private static final String SEPARATOR = ",";
 
     @Override
     public Mono<Void> filter(ServerWebExchange exchange, WebFilterChain chain) {
-        HttpHeaders headers = exchange.getRequest().getHeaders();
-        Set<String> permissions = GatewayPermissions.parse(headers.getFirst(GatewayHeaders.USER_PERMISSIONS));
-        Optional<Authentication> authentication = currentUser(headers, permissions).map(GatewayUserFilter::authenticate);
-        Mono<Void> filtered = authentication
-                .map(auth -> chain.filter(exchange).contextWrite(ReactiveSecurityContextHolder.withAuthentication(auth)))
+        return currentUser(exchange.getRequest().getHeaders())
+                .map(user -> chain.filter(exchange)
+                        .contextWrite(context -> CurrentUserResolver.withUser(context, user)))
                 .orElseGet(() -> chain.filter(exchange));
-        return filtered.contextWrite(context -> GatewayPermissions.withPermissions(context, permissions));
     }
 
-    static Optional<CurrentUser> currentUser(HttpHeaders headers, Set<String> permissions) {
+    @Override
+    public int getOrder() {
+        return ORDER;
+    }
+
+    static Optional<CurrentUser> currentUser(HttpHeaders headers) {
         return Optional.ofNullable(headers.getFirst(GatewayHeaders.USER_ID))
                 .map(String::trim)
                 .filter(userId -> !userId.isEmpty())
                 .map(userId -> new CurrentUser(userId,
                         decoded(headers.getFirst(GatewayHeaders.USER_EMAIL)).orElse(null),
                         decoded(headers.getFirst(GatewayHeaders.USER_NAME)).orElse(null),
-                        GatewayPermissions.parse(headers.getFirst(GatewayHeaders.USER_ROLES)),
-                        permissions));
+                        list(headers.getFirst(GatewayHeaders.USER_ROLES))));
     }
 
-    static Authentication authenticate(CurrentUser user) {
-        Set<GrantedAuthority> authorities = user.roles().stream()
-                .map(role -> new SimpleGrantedAuthority(SystemRole.AUTHORITY_PREFIX + role))
+    static Set<String> list(String header) {
+        if (header == null || header.isBlank()) {
+            return Set.of();
+        }
+        return Arrays.stream(header.split(SEPARATOR))
+                .map(String::trim)
+                .filter(value -> !value.isEmpty())
                 .collect(Collectors.toUnmodifiableSet());
-        return new PreAuthenticatedAuthenticationToken(user, NO_CREDENTIALS, authorities);
     }
 
     private static Optional<String> decoded(String value) {

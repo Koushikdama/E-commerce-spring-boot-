@@ -5,11 +5,13 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 
 @ConfigurationProperties("shopmcp.clients")
 public record ClientProperties(Duration defaultTimeout, Duration paymentTimeout, Duration vendorCacheTtl,
-                               long vendorCacheSize) {
-
-    private static final Duration RESPONSE_MARGIN = Duration.ofSeconds(1);
+                               long vendorCacheSize, Duration responseMargin) {
 
     public Duration defaultResponseTimeout() {
-        return defaultTimeout.plus(RESPONSE_MARGIN);
+        return defaultTimeout.plus(responseMargin);
+    }
+
+    public Duration paymentResponseTimeout() {
+        return paymentTimeout.plus(responseMargin);
     }
 }

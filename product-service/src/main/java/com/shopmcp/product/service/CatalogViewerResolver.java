@@ -6,10 +6,9 @@ import com.shopmcp.product.exception.DownstreamUnavailableException;
 import com.shopmcp.product.exception.ErrorCode;
 import com.shopmcp.product.exception.ShopException;
 import com.shopmcp.product.exception.VendorNotActiveException;
+import com.shopmcp.product.security.AccessScope;
 import com.shopmcp.product.security.CurrentUser;
 import com.shopmcp.product.security.CurrentUserResolver;
-import com.shopmcp.product.security.Permission;
-import java.util.Set;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Mono;
 
@@ -45,24 +44,24 @@ public class CatalogViewerResolver {
 
     private Mono<CatalogViewer> forOwnStore() {
         return currentUserResolver.currentUser()
-                .filter(user -> user.permissions().contains(StorePermission.STORE_MANAGE))
+                .filter(user -> user.hasScope(AccessScope.STORE))
                 .switchIfEmpty(Mono.error(() -> new ShopException(ErrorCode.FORBIDDEN, STORE_REQUIRED)))
                 .flatMap(vendorContextService::requireApprovedVendor)
                 .map(vendor -> CatalogViewer.owner(vendor.id()));
     }
 
     private Mono<CatalogViewer> resolve() {
-        return currentUserResolver.permissions().flatMap(granted -> {
-            if (granted.contains(Permission.PRODUCTS_READ.value())) {
-                return Mono.just(CatalogViewer.everything());
-            }
-            if (!managesStore(granted)) {
-                return Mono.just(CatalogViewer.publicOnly());
-            }
-            return currentUserResolver.optionalCurrentUser()
-                    .flatMap(this::ownStore)
-                    .defaultIfEmpty(CatalogViewer.publicOnly());
-        });
+        return currentUserResolver.optionalCurrentUser()
+                .flatMap(user -> {
+                    if (user.hasScope(AccessScope.ALL)) {
+                        return Mono.just(CatalogViewer.everything());
+                    }
+                    if (!user.hasScope(AccessScope.STORE)) {
+                        return Mono.just(CatalogViewer.publicOnly());
+                    }
+                    return ownStore(user);
+                })
+                .defaultIfEmpty(CatalogViewer.publicOnly());
     }
 
     private Mono<CatalogViewer> ownStore(CurrentUser user) {
@@ -73,9 +72,5 @@ public class CatalogViewerResolver {
 
     private static boolean isDownstreamFailure(Throwable error) {
         return error instanceof DownstreamUnavailableException || error instanceof DownstreamTimeoutException;
-    }
-
-    private static boolean managesStore(Set<String> granted) {
-        return granted.contains(StorePermission.STORE_MANAGE);
     }
 }

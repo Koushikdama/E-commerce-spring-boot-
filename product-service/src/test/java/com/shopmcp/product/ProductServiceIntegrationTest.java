@@ -23,7 +23,6 @@ import static org.awaitility.Awaitility.await;
 
 import com.github.tomakehurst.wiremock.WireMockServer;
 import com.github.tomakehurst.wiremock.client.ResponseDefinitionBuilder;
-import com.shopmcp.product.security.SystemRole;
 import com.shopmcp.product.support.EmulatorSupport;
 import com.shopmcp.product.support.GatewayRequests;
 import com.shopmcp.product.support.TestData;
@@ -56,7 +55,8 @@ import tools.jackson.databind.JsonNode;
 class ProductServiceIntegrationTest {
 
     private static final String PROJECT_ID = "demo-product-integration";
-    private static final String STORE_MANAGE = "store:manage";
+    private static final String STORE = "STORE";
+    private static final String ALL = "ALL";
     private static final String CODE = "$.code";
     private static final String PRODUCT_PATH = "/api/products/{id}";
     private static final String STATUS_PATH = "/api/products/{id}/status";
@@ -210,7 +210,7 @@ class ProductServiceIntegrationTest {
 
     private WebTestClient.ResponseSpec moderate(String reviewId, String body) {
         return webTestClient.patch().uri("/api/reviews/{id}/status", reviewId)
-                .headers(admin().andThen(gateway("reviews:moderate")))
+                .headers(admin().andThen(gateway(ALL)))
                 .contentType(MediaType.APPLICATION_JSON).bodyValue(body).exchange();
     }
 
@@ -239,7 +239,7 @@ class ProductServiceIntegrationTest {
     }
 
     private static Consumer<HttpHeaders> customer(String userId) {
-        return GatewayRequests.user(userId, SystemRole.USER.name())
+        return GatewayRequests.user(userId, "USER")
                 .andThen(GatewayRequests.profile("asha@example.com", "Asha Rao"));
     }
 
@@ -410,7 +410,7 @@ class ProductServiceIntegrationTest {
                 .jsonPath("$.status").isEqualTo("INACTIVE")
                 .jsonPath("$.version").isEqualTo(1);
         webTestClient.patch().uri(STATUS_PATH, productId)
-                .headers(admin().andThen(gateway("products:moderate")))
+                .headers(admin().andThen(gateway(ALL)))
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue("{\"status\":\"ACTIVE\",\"reason\":\"Cleared\"}")
                 .exchange()
@@ -465,7 +465,7 @@ class ProductServiceIntegrationTest {
 
         webTestClient.post().uri("/api/products/search")
                 .bodyValue(Map.of("filters", Map.of("phrase", "earbuds")))
-                .headers(gateway("products:read"))
+                .headers(admin().andThen(gateway(ALL)))
                 .exchange()
                 .expectStatus().isOk()
                 .expectBody()
@@ -473,7 +473,7 @@ class ProductServiceIntegrationTest {
                 .jsonPath("$.content[0].vendorActive").isEqualTo(false)
                 .jsonPath("$.content[0].status").isEqualTo("ACTIVE");
         webTestClient.get().uri("/api/products/{id}", productId)
-                .headers(gateway("products:read"))
+                .headers(admin().andThen(gateway(ALL)))
                 .exchange()
                 .expectStatus().isOk()
                 .expectBody()
@@ -486,7 +486,7 @@ class ProductServiceIntegrationTest {
         String productId = createProduct(audio);
 
         webTestClient.patch().uri(STATUS_PATH, productId)
-                .headers(admin().andThen(gateway("products:moderate")))
+                .headers(admin().andThen(gateway(ALL)))
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue("{\"status\":\"INACTIVE\",\"reason\":\"Counterfeit\"}")
                 .exchange()
@@ -505,14 +505,14 @@ class ProductServiceIntegrationTest {
                 .expectBody().jsonPath("$.totalElements").isEqualTo(0);
         webTestClient.post().uri("/api/products/search")
                 .bodyValue(Map.of("filters", Map.of("status", List.of("INACTIVE"))))
-                .headers(gateway("products:read"))
+                .headers(admin().andThen(gateway(ALL)))
                 .exchange()
                 .expectStatus().isOk()
                 .expectBody()
                 .jsonPath("$.totalElements").isEqualTo(1)
                 .jsonPath("$.content[0].id").isEqualTo(productId);
         webTestClient.get().uri("/api/products/{id}", productId)
-                .headers(gateway("products:read"))
+                .headers(admin().andThen(gateway(ALL)))
                 .exchange()
                 .expectStatus().isOk()
                 .expectBody()
@@ -526,7 +526,7 @@ class ProductServiceIntegrationTest {
 
     private String postCategory(String body) {
         return webTestClient.post().uri("/api/categories")
-                .headers(admin().andThen(gateway("categories:manage")))
+                .headers(admin())
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(body)
                 .exchange()
@@ -590,19 +590,19 @@ class ProductServiceIntegrationTest {
     }
 
     private static Consumer<HttpHeaders> vendor(String userId) {
-        return GatewayRequests.user(userId, SystemRole.VENDOR.name());
+        return GatewayRequests.user(userId, "VENDOR");
     }
 
     private static Consumer<HttpHeaders> admin() {
-        return GatewayRequests.user("admin-user", SystemRole.ADMIN.name());
+        return GatewayRequests.user("admin-user", "ADMIN");
     }
 
     private static Consumer<HttpHeaders> storeManager(String userId) {
-        return vendor(userId).andThen(gateway(STORE_MANAGE));
+        return vendor(userId).andThen(gateway(STORE));
     }
 
-    private static Consumer<HttpHeaders> gateway(String permissions) {
-        return GatewayRequests.permissions(permissions);
+    private static Consumer<HttpHeaders> gateway(String scopes) {
+        return GatewayRequests.scopes(scopes);
     }
 
     private static String vendorJson(String vendorId, String userId) {

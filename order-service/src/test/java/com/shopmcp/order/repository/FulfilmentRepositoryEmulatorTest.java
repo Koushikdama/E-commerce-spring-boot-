@@ -25,7 +25,7 @@ import reactor.test.StepVerifier;
 @EnabledIfEnvironmentVariable(named = EmulatorFirestore.HOST_VARIABLE, matches = ".+")
 class FulfilmentRepositoryEmulatorTest {
 
-    private static final PageQuery FIRST_PAGE = PageQuery.of(0, 20);
+    private static final PageQuery FIRST_PAGE = new PageQuery(0, 20);
 
     private static Firestore firestore;
     private static OrderRepository orders;
@@ -35,7 +35,8 @@ class FulfilmentRepositoryEmulatorTest {
     static void connect() {
         firestore = EmulatorFirestore.create();
         FulfilmentDocumentMapper fulfilmentMapper = new FulfilmentDocumentMapper();
-        orders = new OrderRepository(firestore, new OrderDocumentMapper(), fulfilmentMapper);
+        orders = new OrderRepository(firestore, new OrderDocumentMapper(), fulfilmentMapper,
+                TestData.orderProperties());
         fulfilments = new FulfilmentRepository(firestore, fulfilmentMapper);
     }
 
@@ -118,7 +119,7 @@ class FulfilmentRepositoryEmulatorTest {
                 .assertNext(vendors -> assertThat(vendors).containsExactlyInAnyOrder(vendorId, otherVendor))
                 .verifyComplete();
         StepVerifier.create(fulfilments.search(new FulfilmentSearchCriteria(vendorId, null, null, base, to),
-                        PageQuery.of(1, 2)).map(Fulfilment::orderId).collectList())
+                        new PageQuery(1, 2)).map(Fulfilment::orderId).collectList())
                 .assertNext(ids -> assertThat(ids).containsExactly(older.getId()))
                 .verifyComplete();
         StepVerifier.create(fulfilments.countMatching(new FulfilmentSearchCriteria(vendorId, null,

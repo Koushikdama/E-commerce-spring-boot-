@@ -7,17 +7,12 @@ import com.shopmcp.payment.exception.ErrorCode;
 import com.shopmcp.payment.exception.ShopException;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpHeaders;
 import org.springframework.mock.http.server.reactive.MockServerHttpRequest;
 import org.springframework.mock.web.server.MockServerWebExchange;
-import org.springframework.security.core.Authentication;
-import org.springframework.security.core.GrantedAuthority;
-import org.springframework.security.core.context.ReactiveSecurityContextHolder;
-import org.springframework.security.core.context.SecurityContext;
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
 
@@ -31,7 +26,7 @@ class GatewayUserFilterTest {
     @Test
     void headersBecomeTheCurrentUserWithDecodedProfile() {
         Consumer<HttpHeaders> headers = GatewayUsers.headers(USER_ID, List.of("USER", " VENDOR "),
-                List.of("payments:read", " orders:read "))
+                List.of("ALL", " STORE "))
                 .andThen(GatewayUsers.profile("asha+shop@example.com", "Asha Rāo"));
 
         CurrentUser user = resolve(headers).orElseThrow();
@@ -40,58 +35,40 @@ class GatewayUserFilterTest {
         assertThat(user.email()).isEqualTo("asha+shop@example.com");
         assertThat(user.name()).isEqualTo("Asha Rāo");
         assertThat(user.roles()).containsExactlyInAnyOrder("USER", "VENDOR");
-        assertThat(user.permissions()).containsExactlyInAnyOrder("payments:read", "orders:read");
-        assertThat(user.isVendor()).isTrue();
-        assertThat(user.isAdmin()).isFalse();
-        assertThat(user.hasPermission(Permission.PAYMENTS_READ)).isTrue();
+        assertThat(user.scopes()).containsExactlyInAnyOrder("ALL", "STORE");
+        assertThat(user.hasScope(AccessScope.ALL)).isTrue();
     }
 
     @Test
-    void rolesBecomeRoleAuthoritiesAndTheUserIdIsTheName() {
-        Authentication authentication = authenticate(GatewayUsers.headers(USER_ID, List.of("USER", "ADMIN"),
-                List.of("payments:read"))).orElseThrow();
-
-        assertThat(authentication.isAuthenticated()).isTrue();
-        assertThat(authentication.getName()).isEqualTo(USER_ID);
-        assertThat(authentication.getPrincipal()).isInstanceOf(CurrentUser.class);
-        assertThat(authentication.getAuthorities())
-                .extracting(GrantedAuthority::getAuthority)
-                .containsExactlyInAnyOrder("ROLE_USER", "ROLE_ADMIN");
-    }
-
-    @Test
-    void emptyRolesAndPermissionsMeanNoAuthoritiesAndNoProfile() {
+    void emptyRolesAndScopesMeanNoProfile() {
         Consumer<HttpHeaders> headers = GatewayUsers.headers(USER_ID, List.of(), List.of());
 
         CurrentUser user = resolve(headers).orElseThrow();
 
         assertThat(user.roles()).isEmpty();
-        assertThat(user.permissions()).isEmpty();
+        assertThat(user.scopes()).isEmpty();
         assertThat(user.email()).isNull();
         assertThat(user.name()).isNull();
-        assertThat(user.hasPermission(Permission.PAYMENTS_READ)).isFalse();
-        assertThat(authenticate(headers).orElseThrow().getAuthorities()).isEmpty();
+        assertThat(user.hasScope(AccessScope.ALL)).isFalse();
     }
 
     @Test
-    void adminRoleCarriesNoImplicitPermissions() {
+    void adminRoleCarriesNoImplicitScope() {
         CurrentUser user = resolve(GatewayUsers.headers(USER_ID, List.of("USER", "ADMIN"), List.of()))
                 .orElseThrow();
 
-        assertThat(user.isAdmin()).isTrue();
-        assertThat(user.hasPermission(Permission.PAYMENTS_READ)).isFalse();
+        assertThat(user.roles()).contains("ADMIN");
+        assertThat(user.hasScope(AccessScope.ALL)).isFalse();
     }
 
     @Test
-    void missingUserIdIsAnonymousEvenWithPermissions() {
+    void missingUserIdIsAnonymousEvenWithAScope() {
         Consumer<HttpHeaders> headers = h -> {
             h.set(GatewayHeaders.USER_ROLES, "ADMIN");
-            h.set(GatewayHeaders.USER_PERMISSIONS, "payments:read");
+            h.set(GatewayHeaders.ACCESS_SCOPE, "ALL");
         };
 
         assertThat(resolve(headers)).isEmpty();
-        assertThat(authenticate(headers)).isEmpty();
-        assertThat(run(headers, resolver.permissions())).contains(Set.of());
     }
 
     @Test
@@ -115,20 +92,14 @@ class GatewayUserFilterTest {
     }
 
     @Test
-    void permissionsComeFromTheGatewayHeader() {
-        Consumer<HttpHeaders> headers = GatewayUsers.user(USER_ID, "payments:read");
-
-        assertThat(run(headers, resolver.hasPermission(Permission.PAYMENTS_READ))).contains(true);
-        assertThat(run(headers, resolver.hasPermission(Permission.ORDERS_READ))).contains(false);
-        assertThat(run(headers, resolver.currentUserId())).contains(USER_ID);
+    void scopesComeFromTheGatewayHeader() {
+        assertThat(resolve(GatewayUsers.user(USER_ID, "ALL")).orElseThrow().hasScope(AccessScope.ALL)).isTrue();
+        assertThat(resolve(GatewayUsers.user(USER_ID, "STORE")).orElseThrow().hasScope(AccessScope.ALL)).isFalse();
+        assertThat(resolve(GatewayUsers.user(USER_ID, "ALL")).orElseThrow().userId()).isEqualTo(USER_ID);
     }
 
     private Optional<CurrentUser> resolve(Consumer<HttpHeaders> headers) {
         return run(headers, resolver.optionalCurrentUser());
-    }
-
-    private Optional<Authentication> authenticate(Consumer<HttpHeaders> headers) {
-        return run(headers, ReactiveSecurityContextHolder.getContext().mapNotNull(SecurityContext::getAuthentication));
     }
 
     private <T> Optional<T> run(Consumer<HttpHeaders> headers, Mono<T> probe) {

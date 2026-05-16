@@ -70,10 +70,10 @@ class ProductImageServiceTest {
 
     @BeforeEach
     void setUp() {
-        ProductProperties properties = new ProductProperties(Duration.ofSeconds(60), 5,
+        ProductProperties properties = new ProductProperties(Duration.ofSeconds(60), 10_000, 5,
                 new ProductProperties.Images(8, MAX_SIZE), TestData.WISHLIST);
         GithubStorageProperties github = new GithubStorageProperties("http://localhost", "https://raw", "token",
-                "o", "r", "main", "products", Duration.ofSeconds(10), Duration.ofMillis(1));
+                "o", "r", "main", "products", Duration.ofSeconds(10), Duration.ofSeconds(2), Duration.ofMillis(1), 1, 0.5);
         service = new ProductImageService(vendorContextService, new ImageValidator(properties), productRepository,
                 imageStorageClient, timeSource, properties, github);
         lenient().when(timeSource.now()).thenReturn(NOW);

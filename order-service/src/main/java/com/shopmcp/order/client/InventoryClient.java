@@ -28,7 +28,6 @@ public class InventoryClient {
     private static final String COMMIT_PATH = "/internal/inventory/reservations/{reservationId}/commit";
     private static final String RELEASE_PATH = "/internal/inventory/reservations/{reservationId}/release";
     private static final String RETURNS_PATH = "/internal/inventory/returns";
-    private static final int RESERVE_RETRIES = 1;
     private static final String VALIDATION_FAILED = "VALIDATION_FAILED";
 
     private static final String SUMMARY_PATH = "/internal/inventory/summary";
@@ -55,10 +54,11 @@ public class InventoryClient {
                         response -> ClientResponses.unavailable(SERVICE, response))
                 .bodyToMono(ReservationDto.class)
                 .timeout(timeout)
-                .retryWhen(Retry.backoff(RESERVE_RETRIES, RetryPolicy.FIRST_BACKOFF)
+                .retryWhen(Retry.backoff(guard.retry().reserveRetries(), guard.retry().firstBackoff())
                         .filter(RetryPolicy::isTransient)
                         .onRetryExhaustedThrow((spec, signal) -> signal.failure()));
-        Duration overall = timeout.multipliedBy(RESERVE_RETRIES + 1L).plus(RetryPolicy.FIRST_BACKOFF.multipliedBy(2));
+        Duration overall = timeout.multipliedBy(guard.retry().reserveRetries() + 1L)
+                .plus(guard.retry().firstBackoff().multipliedBy(2));
         return guard.write(SERVICE, call, overall);
     }
 

@@ -14,7 +14,7 @@ import com.shopmcp.inventory.client.dto.VendorSummaryDto;
 import com.shopmcp.inventory.config.ServiceUrls;
 import com.shopmcp.inventory.exception.DownstreamUnavailableException;
 import com.shopmcp.inventory.security.CurrentUser;
-import com.shopmcp.inventory.security.GatewayAuthentication;
+import com.shopmcp.inventory.security.CurrentUserResolver;
 import com.shopmcp.inventory.security.InternalHeaders;
 import java.time.Duration;
 import java.util.Set;
@@ -24,9 +24,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
-import org.springframework.security.authentication.AnonymousAuthenticationToken;
-import org.springframework.security.core.authority.AuthorityUtils;
-import org.springframework.security.core.context.ReactiveSecurityContextHolder;
 import org.springframework.web.reactive.function.client.WebClient;
 import reactor.test.StepVerifier;
 
@@ -52,7 +49,7 @@ class VendorClientTest {
     @BeforeEach
     void setUp() {
         server.resetAll();
-        client = new VendorClient(new InternalWebClientFactory(WebClient.builder()), new DownstreamGuard(),
+        client = new VendorClient(new InternalWebClientFactory(WebClient.builder(), TestResilience.PROPERTIES), TestResilience.guard(),
                 new ServiceUrls(server.baseUrl(), server.baseUrl(),
                         server.baseUrl()));
     }
@@ -63,7 +60,7 @@ class VendorClientTest {
         CurrentUser user = new CurrentUser(USER_ID, null, null, Set.of("USER", "VENDOR"), Set.of());
 
         StepVerifier.create(client.findByUserId(USER_ID)
-                        .contextWrite(ReactiveSecurityContextHolder.withAuthentication(new GatewayAuthentication(user))))
+                        .contextWrite(context -> CurrentUserResolver.withUser(context, user)))
                 .expectNext(new VendorSummaryDto(VENDOR_ID, USER_ID, "Sharma Electronics", "APPROVED"))
                 .expectComplete()
                 .verify(TIMEOUT);
@@ -74,11 +71,8 @@ class VendorClientTest {
     @Test
     void anonymousCallerSendsNoUserHeader() {
         stubVendor();
-        AnonymousAuthenticationToken anonymous = new AnonymousAuthenticationToken("key", "anonymousUser",
-                AuthorityUtils.createAuthorityList("ROLE_ANONYMOUS"));
 
-        StepVerifier.create(client.findByUserId(USER_ID)
-                        .contextWrite(ReactiveSecurityContextHolder.withAuthentication(anonymous)))
+        StepVerifier.create(client.findByUserId(USER_ID))
                 .expectNextCount(1)
                 .expectComplete()
                 .verify(TIMEOUT);

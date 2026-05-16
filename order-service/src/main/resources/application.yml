@@ -9,6 +9,33 @@ spring:
     default-property-inclusion: non_null
 
 shopmcp:
+  invoice:
+    seller-name: ShopMCP
+    seller-address: 12 Market Road, Hyderabad, Telangana 500001, India
+    seller-tax-id: 36ABCDE1234F1Z5
+    tax-name: GST
+    tax-percent: 18.00
+    zone: Asia/Kolkata
+  export:
+    max-rows: 2000
+    page-size: 100
+  resilience:
+    default-timeout: 2s
+    connect-timeout: 1s
+    response-timeout: 3s
+    retry-after: 30s
+    retry:
+      max-retries: 2
+      first-backoff: 200ms
+      reserve-retries: 1
+      order-number-retries: 2
+    circuit-breaker:
+      failure-rate-threshold: 50
+      sliding-window-size: 20
+      open-state-duration: 30s
+  paging:
+    default-size: 20
+    max-size: 100
   firebase:
     project-id: order-service-d4b01
     credentials-path: secrets/order-service.json
@@ -39,6 +66,7 @@ shopmcp:
       stale-claim-after: 2m
       cleanup-cron: "0 0 * * * *"
       cleanup-batch-size: 1000
+      retry-after: 1s
     returns:
       window: 7d
       retry-after: 2m
@@ -47,11 +75,24 @@ shopmcp:
     payouts:
       commission-percent: 10.00
       max-earnings-per-payout: 200
+    coupons:
+      lowest-payable: 1.00
+      default-per-user-limit: 1
+      max-usage-limit: 1000000
+      max-per-user-limit: 1000
+      max-percent: 100.00
+    support:
+      max-messages: 100
+    cancellation:
+      min-managed-reason-length: 5
+    dashboard:
+      default-period: 30d
   clients:
     default-timeout: 5s
     payment-timeout: 5s
     vendor-cache-ttl: 60s
     vendor-cache-size: 10000
+    response-margin: 1s
 
 management:
   endpoints:

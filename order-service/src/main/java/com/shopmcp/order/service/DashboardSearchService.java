@@ -11,10 +11,11 @@ import com.shopmcp.order.entity.OrderStatus;
 import com.shopmcp.order.exception.ErrorCode;
 import com.shopmcp.order.exception.ShopException;
 import com.shopmcp.order.exception.ValidationException;
+import com.shopmcp.order.security.AccessScope;
 import com.shopmcp.order.security.CurrentUser;
-import com.shopmcp.order.security.Permission;
 import com.shopmcp.order.web.EnumSelection;
 import com.shopmcp.order.web.PageQuery;
+import com.shopmcp.order.web.Paging;
 import com.shopmcp.order.web.SortQuery;
 import java.util.Arrays;
 import java.util.List;
@@ -33,17 +34,20 @@ public class DashboardSearchService {
     private final OrderQueryService orderQueryService;
     private final UserClient userClient;
     private final VendorClient vendorClient;
+    private final Paging paging;
 
     public DashboardSearchService(OrderQueryService orderQueryService, UserClient userClient,
-                                  VendorClient vendorClient) {
+                                  VendorClient vendorClient,
+                                  Paging paging) {
         this.orderQueryService = orderQueryService;
         this.userClient = userClient;
         this.vendorClient = vendorClient;
+        this.paging = paging;
     }
 
     public Mono<PageResponse<Object>> search(CurrentUser user, DashboardSearchRequest request) {
         return Mono.defer(() -> {
-            PageQuery page = PageQuery.of(request.page(), request.size());
+            PageQuery page = paging.of(request.page(), request.size());
             requireOrdered(request.filters());
             return switch (request.type()) {
                 case ORDERS -> orders(user, request, page);
@@ -54,7 +58,7 @@ public class DashboardSearchService {
     }
 
     private Mono<PageResponse<Object>> orders(CurrentUser user, DashboardSearchRequest request, PageQuery page) {
-        requirePermission(user, Permission.ORDERS_READ);
+        requireScope(user, AccessScope.ORDERS);
         DashboardSearchFilters filters = request.filters();
         rejectIfPresent("phrase", filters.phrase(), request);
         rejectIfPresent("role", filters.role(), request);
@@ -66,7 +70,7 @@ public class DashboardSearchService {
     }
 
     private Mono<PageResponse<Object>> users(CurrentUser user, DashboardSearchRequest request, PageQuery page) {
-        requirePermission(user, Permission.USERS_READ);
+        requireScope(user, AccessScope.USERS);
         DashboardSearchFilters filters = request.filters();
         rejectIfPresent("userId", filters.userId(), request);
         rejectIfPresent("vendorId", filters.vendorId(), request);
@@ -77,7 +81,7 @@ public class DashboardSearchService {
     }
 
     private Mono<PageResponse<Object>> vendors(CurrentUser user, DashboardSearchRequest request, PageQuery page) {
-        requirePermission(user, Permission.VENDORS_READ);
+        requireScope(user, AccessScope.VENDORS);
         DashboardSearchFilters filters = request.filters();
         rejectIfPresent("role", filters.role(), request);
         rejectIfPresent("userId", filters.userId(), request);
@@ -92,10 +96,9 @@ public class DashboardSearchService {
         return page.map(item -> (Object) item);
     }
 
-    private static void requirePermission(CurrentUser user, Permission permission) {
-        if (!user.hasPermission(permission)) {
-            throw new ShopException(ErrorCode.FORBIDDEN, "This search requires the " + permission.value()
-                    + " permission.");
+    private static void requireScope(CurrentUser user, AccessScope scope) {
+        if (!user.hasScope(scope)) {
+            throw new ShopException(ErrorCode.FORBIDDEN, "You do not have access to this search.");
         }
     }
 

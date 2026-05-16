@@ -19,7 +19,7 @@ import com.shopmcp.product.client.dto.VendorRatingDto;
 import com.shopmcp.product.config.ServiceUrls;
 import com.shopmcp.product.exception.DownstreamUnavailableException;
 import com.shopmcp.product.security.CurrentUser;
-import com.shopmcp.product.security.GatewayAuthentication;
+import com.shopmcp.product.security.CurrentUserResolver;
 import com.shopmcp.product.security.GatewayHeaders;
 import java.math.BigDecimal;
 import java.util.List;
@@ -30,7 +30,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
-import org.springframework.security.core.context.ReactiveSecurityContextHolder;
 import org.springframework.web.reactive.function.client.WebClient;
 import reactor.test.StepVerifier;
 
@@ -59,10 +58,10 @@ class VendorClientTest {
     @BeforeEach
     void setUp() {
         server.resetAll();
-        client = new VendorClient(new InternalWebClientFactory(WebClient.builder()),
+        client = new VendorClient(new InternalWebClientFactory(WebClient.builder(), TestResilience.PROPERTIES),
                 new ServiceUrls(server.baseUrl(), server.baseUrl(), server.baseUrl(),
                         server.baseUrl()),
-                new DownstreamGuard());
+                TestResilience.guard());
     }
 
     @Test
@@ -71,7 +70,7 @@ class VendorClientTest {
         CurrentUser caller = new CurrentUser("caller-1", null, null, Set.of(), Set.of());
 
         StepVerifier.create(client.findByUserId(USER_ID)
-                        .contextWrite(ReactiveSecurityContextHolder.withAuthentication(new GatewayAuthentication(caller))))
+                        .contextWrite(context -> CurrentUserResolver.withUser(context, caller)))
                 .assertNext(vendor -> {
                     assertThat(vendor.id()).isEqualTo("v-1");
                     assertThat(vendor.isApproved()).isTrue();

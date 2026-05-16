@@ -24,7 +24,6 @@ class FulfilmentControllerTest extends ControllerTestBase {
     private static final String FULFILMENTS = "/api/fulfilments/search";
     private static final String FULFILMENT = "/api/fulfilments/{id}";
     private static final String SHIP = "/api/fulfilments/{id}/ship";
-    private static final String STORE_MANAGE = "store:manage";
     private static final String SHIP_BODY = "{\"carrier\":\"Delhivery\",\"trackingNumber\":\"DLV4839201776IN\"}";
 
     @Test
@@ -33,7 +32,7 @@ class FulfilmentControllerTest extends ControllerTestBase {
 
         webTestClient.mutateWith(GatewayHeaders.vendor(TestData.VENDOR_A_USER)).post().uri(FULFILMENTS)
                 .bodyValue(Map.of())
-                .headers(GatewayHeaders.permissions(STORE_MANAGE))
+                .headers(GatewayHeaders.scopes())
                 .exchange()
                 .expectStatus().isForbidden()
                 .expectBody().jsonPath("$.code").isEqualTo("VENDOR_NOT_ACTIVE");
@@ -48,7 +47,7 @@ class FulfilmentControllerTest extends ControllerTestBase {
 
         webTestClient.mutateWith(GatewayHeaders.vendor(TestData.VENDOR_A_USER)).post().uri(FULFILMENTS)
                 .bodyValue(Map.of("filters", Map.of("status", List.of("PENDING"))))
-                .headers(GatewayHeaders.permissions(STORE_MANAGE))
+                .headers(GatewayHeaders.scopes())
                 .exchange()
                 .expectStatus().isOk()
                 .expectBody()
@@ -70,7 +69,7 @@ class FulfilmentControllerTest extends ControllerTestBase {
         when(fulfilmentService.get(any(), eq(lineId))).thenReturn(Mono.error(new FulfilmentNotFoundException(lineId)));
 
         webTestClient.mutateWith(GatewayHeaders.vendor(TestData.VENDOR_B_USER)).get().uri(FULFILMENT, lineId)
-                .headers(GatewayHeaders.permissions(STORE_MANAGE))
+                .headers(GatewayHeaders.scopes())
                 .exchange()
                 .expectStatus().isNotFound()
                 .expectBody().jsonPath("$.code").isEqualTo("FULFILMENT_NOT_FOUND");
@@ -79,7 +78,7 @@ class FulfilmentControllerTest extends ControllerTestBase {
     @Test
     void malformedFulfilmentIdIsInvalid() {
         webTestClient.mutateWith(GatewayHeaders.vendor(TestData.VENDOR_A_USER)).get().uri(FULFILMENT, "not-a-uuid")
-                .headers(GatewayHeaders.permissions(STORE_MANAGE))
+                .headers(GatewayHeaders.scopes())
                 .exchange()
                 .expectStatus().isBadRequest()
                 .expectBody()
@@ -93,7 +92,7 @@ class FulfilmentControllerTest extends ControllerTestBase {
     void unknownStatusIsInvalid() {
         webTestClient.mutateWith(GatewayHeaders.vendor(TestData.VENDOR_A_USER)).post().uri(FULFILMENTS)
                 .bodyValue(Map.of("filters", Map.of("status", List.of("LOST"))))
-                .headers(GatewayHeaders.permissions(STORE_MANAGE))
+                .headers(GatewayHeaders.scopes())
                 .exchange()
                 .expectStatus().isBadRequest()
                 .expectBody()
@@ -108,7 +107,7 @@ class FulfilmentControllerTest extends ControllerTestBase {
         webTestClient.mutateWith(GatewayHeaders.vendor(TestData.VENDOR_A_USER)).post().uri(FULFILMENTS)
                 .bodyValue(Map.of("filters", Map.of("placedFrom", "2026-10-02T00:00:00Z", "placedTo",
                         "2026-10-01T00:00:00Z")))
-                .headers(GatewayHeaders.permissions(STORE_MANAGE))
+                .headers(GatewayHeaders.scopes())
                 .exchange()
                 .expectStatus().isBadRequest()
                 .expectBody().jsonPath("$.errors[0].field").isEqualTo("filters.placedTo");
@@ -122,7 +121,7 @@ class FulfilmentControllerTest extends ControllerTestBase {
 
         webTestClient.mutateWith(GatewayHeaders.vendor(TestData.VENDOR_A_USER)).post()
                 .uri(SHIP, order.getItems().getFirst().getId())
-                .headers(GatewayHeaders.permissions(STORE_MANAGE))
+                .headers(GatewayHeaders.scopes())
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue("{\"carrier\":\"Delhivery\",\"trackingNumber\":\"#1\"}")
                 .exchange()
@@ -141,7 +140,7 @@ class FulfilmentControllerTest extends ControllerTestBase {
                 .thenReturn(Mono.just(FULFILMENT_MAPPER.toResponse(Fulfilment.of(order, item))));
 
         webTestClient.mutateWith(GatewayHeaders.vendor(TestData.VENDOR_A_USER)).post().uri(SHIP, item.getId())
-                .headers(GatewayHeaders.permissions(STORE_MANAGE))
+                .headers(GatewayHeaders.scopes())
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(SHIP_BODY)
                 .exchange()

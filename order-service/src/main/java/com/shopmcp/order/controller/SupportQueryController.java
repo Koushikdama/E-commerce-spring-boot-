@@ -10,6 +10,7 @@ import com.shopmcp.order.dto.response.SupportQueryResponse;
 import com.shopmcp.order.security.CurrentUserResolver;
 import com.shopmcp.order.service.SupportQueryService;
 import com.shopmcp.order.web.PageQuery;
+import com.shopmcp.order.web.Paging;
 import com.shopmcp.order.web.SortQuery;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
@@ -35,11 +36,14 @@ public class SupportQueryController {
 
     private final CurrentUserResolver currentUserResolver;
     private final SupportQueryService supportQueryService;
+    private final Paging paging;
 
     public SupportQueryController(CurrentUserResolver currentUserResolver,
-                                  SupportQueryService supportQueryService) {
+                                  SupportQueryService supportQueryService,
+                                  Paging paging) {
         this.currentUserResolver = currentUserResolver;
         this.supportQueryService = supportQueryService;
+        this.paging = paging;
     }
 
     @PostMapping
@@ -59,7 +63,7 @@ public class SupportQueryController {
         SearchRequest<SupportQuerySearchFilters> request = SearchRequest.orEmpty(body);
         SupportQuerySearchFilters filters = request.filtersOr(SupportQuerySearchFilters.NONE);
         SortQuery.requireNewestFirst(request.sort(), "createdAt");
-        PageQuery page = request.pageQuery();
+        PageQuery page = paging.of(request.page(), request.size());
         return currentUserResolver.currentUser().flatMap(user -> supportQueryService.list(user, filters.userId(),
                 filters.type(), filters.status(), page));
     }

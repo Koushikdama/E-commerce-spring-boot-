@@ -11,6 +11,7 @@ import com.shopmcp.order.dto.response.PageResponse;
 import com.shopmcp.order.security.CurrentUserResolver;
 import com.shopmcp.order.service.CheckoutService;
 import com.shopmcp.order.service.CouponService;
+import com.shopmcp.order.web.Paging;
 import com.shopmcp.order.web.SortQuery;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
@@ -36,12 +37,15 @@ public class CouponController {
     private final CurrentUserResolver currentUserResolver;
     private final CouponService couponService;
     private final CheckoutService checkoutService;
+    private final Paging paging;
 
     public CouponController(CurrentUserResolver currentUserResolver, CouponService couponService,
-                            CheckoutService checkoutService) {
+                            CheckoutService checkoutService,
+                            Paging paging) {
         this.currentUserResolver = currentUserResolver;
         this.couponService = couponService;
         this.checkoutService = checkoutService;
+        this.paging = paging;
     }
 
     @PostMapping
@@ -58,7 +62,7 @@ public class CouponController {
             @Valid @RequestBody(required = false) SearchRequest<CouponSearchFilters> body) {
         SearchRequest<CouponSearchFilters> request = SearchRequest.orEmpty(body);
         SortQuery.requireNewestFirst(request.sort(), "createdAt");
-        return couponService.list(request.filtersOr(CouponSearchFilters.NONE).active(), request.pageQuery());
+        return couponService.list(request.filtersOr(CouponSearchFilters.NONE).active(), paging.of(request.page(), request.size()));
     }
 
     @GetMapping("/{code}")

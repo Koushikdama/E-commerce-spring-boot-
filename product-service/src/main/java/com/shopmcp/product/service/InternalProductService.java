@@ -1,11 +1,13 @@
 package com.shopmcp.product.service;
 
+import com.shopmcp.product.config.ProductLimits;
 import com.shopmcp.product.dto.request.ProductBatchRequest;
 import com.shopmcp.product.dto.response.ProductCountsResponse;
 import com.shopmcp.product.dto.response.ProductSnapshotResponse;
 import com.shopmcp.product.dto.response.VisibilityUpdateResponse;
 import com.shopmcp.product.entity.Product;
 import com.shopmcp.product.entity.ProductStatus;
+import com.shopmcp.product.exception.ValidationException;
 import com.shopmcp.product.mapper.ProductMapper;
 import com.shopmcp.product.repository.ProductRepository;
 import java.util.List;
@@ -20,16 +22,30 @@ public class InternalProductService {
 
     private static final Logger log = LoggerFactory.getLogger(InternalProductService.class);
 
+    private static final String PRODUCT_IDS = "productIds";
+
     private final ProductRepository productRepository;
     private final TimeSource timeSource;
+    private final ProductLimits limits;
 
-    public InternalProductService(ProductRepository productRepository, TimeSource timeSource) {
+    public InternalProductService(ProductRepository productRepository, TimeSource timeSource,
+                                  ProductLimits limits) {
         this.productRepository = productRepository;
         this.timeSource = timeSource;
+        this.limits = limits;
     }
 
     public Flux<ProductSnapshotResponse> findSnapshots(ProductBatchRequest request) {
-        List<String> productIds = request.productIds().stream().distinct().toList();
+        return Flux.defer(() -> {
+            if (request.productIds().size() > limits.batchMax()) {
+                throw new ValidationException(PRODUCT_IDS, "size must be between 1 and " + limits.batchMax(),
+                        request.productIds().size());
+            }
+            return findSnapshots(request.productIds().stream().distinct().toList());
+        });
+    }
+
+    private Flux<ProductSnapshotResponse> findSnapshots(List<String> productIds) {
         return productRepository.findAllById(productIds)
                 .collectMap(Product::id)
                 .flatMapIterable(products -> productIds.stream()

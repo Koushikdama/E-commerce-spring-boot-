@@ -53,6 +53,11 @@ public record Product(String id, String vendorId, String categoryId, String sku,
                 fields.attributes(), images, version + 1, createdAt, now, rating);
     }
 
+    public Product withPricing(BigDecimal newPrice, BigDecimal newMrp, Instant now) {
+        return new Product(id, vendorId, categoryId, sku, name, slug, description, brand, newPrice, newMrp, currency,
+                status, vendorActive, deactivatedByAdmin, attributes, images, version + 1, createdAt, now, rating);
+    }
+
     public Product withImages(List<ProductImage> newImages) {
         return new Product(id, vendorId, categoryId, sku, name, slug, description, brand, price, mrp, currency,
                 status, vendorActive, deactivatedByAdmin, attributes, newImages, version, createdAt, updatedAt,

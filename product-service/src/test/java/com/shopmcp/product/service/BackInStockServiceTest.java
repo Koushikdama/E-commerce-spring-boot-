@@ -52,7 +52,7 @@ class BackInStockServiceTest {
     @BeforeEach
     void setUp() {
         service = new BackInStockService(productRepository, wishlistRepository, notificationClient,
-                new ProductProperties(Duration.ofSeconds(60), 5, new ProductProperties.Images(8, 1), WISHLIST),
+                new ProductProperties(Duration.ofSeconds(60), 10_000, 5, new ProductProperties.Images(8, 1), WISHLIST),
                 new TimeSource(Clock.fixed(NOW, ZoneOffset.UTC)));
     }
 

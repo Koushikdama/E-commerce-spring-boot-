@@ -2,9 +2,9 @@ package com.shopmcp.inventory.service;
 
 import com.shopmcp.inventory.exception.ErrorCode;
 import com.shopmcp.inventory.exception.ShopException;
+import com.shopmcp.inventory.security.AccessScope;
 import com.shopmcp.inventory.security.CurrentUser;
 import com.shopmcp.inventory.security.CurrentUserResolver;
-import com.shopmcp.inventory.security.Permission;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Mono;
 
@@ -21,7 +21,7 @@ public class InventoryAccessService {
 
     public Mono<InventoryScope> readScope() {
         return currentUserResolver.currentUser()
-                .flatMap(user -> user.hasPermission(Permission.INVENTORY_READ)
+                .flatMap(user -> user.hasScope(AccessScope.ALL)
                         ? Mono.just(InventoryScope.allStores(user.userId()))
                         : ownStore(user));
     }
@@ -31,7 +31,7 @@ public class InventoryAccessService {
     }
 
     private Mono<InventoryScope> ownStore(CurrentUser user) {
-        if (!user.permissions().contains(StorePermissions.STORE_MANAGE)) {
+        if (!user.hasScope(AccessScope.STORE)) {
             return Mono.error(new ShopException(ErrorCode.FORBIDDEN,
                     "You do not have access to this inventory."));
         }

@@ -39,10 +39,10 @@ abstract class WireMockClientTest {
     @BeforeEach
     void resetServer() {
         SERVER.resetAll();
-        factory = new InternalWebClientFactory(WebClient.builder());
+        factory = new InternalWebClientFactory(WebClient.builder(), TestResilience.PROPERTIES);
         urls = TestData.serviceUrls(SERVER.baseUrl());
-        guard = new DownstreamGuard();
-        properties = new ClientProperties(TIMEOUT, TIMEOUT, Duration.ofSeconds(60), 100);
+        guard = TestResilience.guard();
+        properties = new ClientProperties(TIMEOUT, TIMEOUT, Duration.ofSeconds(60), 100, Duration.ofSeconds(1));
     }
 
     static ResponseDefinitionBuilder json(String body) {

@@ -126,7 +126,7 @@ class ReviewServiceTest {
 
         StepVerifier.create(service.create(TestData.customer(USER_A), PRODUCT_ID, REQUEST))
                 .expectError(ProductNotFoundException.class).verify();
-        StepVerifier.create(service.listPublic(PRODUCT_ID, null, PageQuery.of(0, 20)))
+        StepVerifier.create(service.listPublic(PRODUCT_ID, null, new PageQuery(0, 20)))
                 .expectError(ProductNotFoundException.class).verify();
     }
 
@@ -136,7 +136,7 @@ class ReviewServiceTest {
         when(reviewRepository.search(any(), any())).thenReturn(Flux.just(TestData.review(USER_A, product, 5)));
         when(reviewRepository.count(any())).thenReturn(Mono.just(1L));
 
-        StepVerifier.create(service.listPublic(PRODUCT_ID, null, PageQuery.of(0, 20)))
+        StepVerifier.create(service.listPublic(PRODUCT_ID, null, new PageQuery(0, 20)))
                 .assertNext(page -> assertThat(page.content()).singleElement().satisfies(review -> {
                     assertThat(review.rating()).isEqualTo(5);
                     assertThat(review.userId()).isNull();

@@ -44,7 +44,8 @@ class OwnershipEmulatorTest {
     static void connect() {
         firestore = EmulatorFirestore.create();
         FulfilmentDocumentMapper fulfilmentDocuments = new FulfilmentDocumentMapper();
-        repository = new OrderRepository(firestore, new OrderDocumentMapper(), fulfilmentDocuments);
+        repository = new OrderRepository(firestore, new OrderDocumentMapper(), fulfilmentDocuments,
+                TestData.orderProperties());
         OrderMapper orderMapper = new OrderMapper();
         queries = new OrderQueryService(repository, orderMapper);
         stores = mock(StoreContextService.class);
@@ -69,7 +70,7 @@ class OwnershipEmulatorTest {
         StepVerifier.create(queries.getForUser(userA, orderOfB.getId()))
                 .expectError(OrderNotFoundException.class)
                 .verify();
-        StepVerifier.create(queries.listForUser(userA, List.of(), PageQuery.of(0, 20),
+        StepVerifier.create(queries.listForUser(userA, List.of(), new PageQuery(0, 20),
                         OrderQueryService.DEFAULT_SORT))
                 .assertNext(page -> assertThat(page.content()).isEmpty())
                 .verifyComplete();
@@ -99,7 +100,7 @@ class OwnershipEmulatorTest {
                 .assertNext(view -> assertThat(view.productId()).isEqualTo(TestData.PRODUCT_B))
                 .verifyComplete();
         StepVerifier.create(fulfilments.list(ownerB, new FulfilmentFilter(null, null, null, null, null),
-                        PageQuery.of(0, 20)))
+                        new PageQuery(0, 20)))
                 .assertNext(page -> {
                     assertThat(page.totalElements()).isEqualTo(1);
                     assertThat(page.content()).singleElement().satisfies(view -> {

@@ -8,6 +8,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.shopmcp.notification.web.Paging;
 import com.shopmcp.notification.client.InternalClientConfig;
 import com.shopmcp.notification.config.WebSupportConfig;
 import com.shopmcp.notification.dto.response.MarkAllReadResponse;
@@ -17,7 +18,6 @@ import com.shopmcp.notification.dto.response.UnreadCountResponse;
 import com.shopmcp.notification.entity.NotificationType;
 import com.shopmcp.notification.exception.NotificationNotFoundException;
 import com.shopmcp.notification.security.GatewayTestHeaders;
-import com.shopmcp.notification.security.SecurityConfig;
 import com.shopmcp.notification.security.SecuritySupportConfig;
 import com.shopmcp.notification.service.NotificationDispatchService;
 import com.shopmcp.notification.service.NotificationService;
@@ -37,7 +37,7 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 import reactor.core.publisher.Mono;
 
 @WebFluxTest(controllers = {NotificationController.class, InternalNotificationController.class})
-@Import({WebSupportConfig.class, SecuritySupportConfig.class, InternalClientConfig.class, SecurityConfig.class})
+@Import({WebSupportConfig.class, SecuritySupportConfig.class, InternalClientConfig.class, Paging.class})
 class NotificationControllerTest {
 
     private static final String USER_ID = "3f2b8c1e-5d4a-4e7b-9a10-6c2d8e4f1a22";
@@ -64,7 +64,7 @@ class NotificationControllerTest {
 
     @Test
     void listUsesGatewayUserIdAndPaging() {
-        when(notificationService.list(eq(USER_ID), eq(true), eq(PageQuery.of(0, 10))))
+        when(notificationService.list(eq(USER_ID), eq(true), eq(new PageQuery(0, 10))))
                 .thenReturn(Mono.just(PageResponse.of(List.of(response(false)), 0, 10, 1)));
 
         webTestClient.post().uri("/api/notifications/search")
@@ -83,7 +83,7 @@ class NotificationControllerTest {
 
     @Test
     void listDefaultsToFullInboxFirstPage() {
-        when(notificationService.list(USER_ID, false, PageQuery.of(0, 20)))
+        when(notificationService.list(USER_ID, false, new PageQuery(0, 20)))
                 .thenReturn(Mono.just(PageResponse.of(List.of(), 0, 20, 0)));
 
         webTestClient.post().uri("/api/notifications/search")

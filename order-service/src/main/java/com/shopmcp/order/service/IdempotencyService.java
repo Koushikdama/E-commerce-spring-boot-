@@ -107,7 +107,7 @@ public class IdempotencyService {
             return Mono.error(new IdempotencyKeyReusedException());
         }
         if (!record.isCompleted()) {
-            return Mono.error(new IdempotencyRequestInProgressException());
+            return Mono.error(new IdempotencyRequestInProgressException(properties.retryAfter().toSeconds()));
         }
         metrics.idempotencyReplayed(request.scope().name());
         JsonNode body = responseMapper.readTree(record.responseBody());

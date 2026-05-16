@@ -27,6 +27,6 @@ public record UpdateProductRequest(
         @Digits(integer = ProductConstraints.PRICE_INTEGER_DIGITS, fraction = ProductConstraints.PRICE_FRACTION_DIGITS)
         BigDecimal mrp,
         @NotBlank @UUID String categoryId,
-        @NotNull @Size(max = ProductConstraints.MAX_ATTRIBUTES) @UniqueAttributeNames
+        @NotNull @UniqueAttributeNames
         List<@Valid @NotNull ProductAttributeRequest> attributes) implements PricedRequest {
 }

@@ -13,7 +13,6 @@ import com.shopmcp.notification.dto.response.PushDeviceResponse;
 import com.shopmcp.notification.entity.PushPlatform;
 import com.shopmcp.notification.exception.PushDeviceNotFoundException;
 import com.shopmcp.notification.security.GatewayTestHeaders;
-import com.shopmcp.notification.security.SecurityConfig;
 import com.shopmcp.notification.security.SecuritySupportConfig;
 import com.shopmcp.notification.service.DeviceRegistration;
 import com.shopmcp.notification.service.PushDeviceService;
@@ -32,7 +31,7 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 import reactor.core.publisher.Mono;
 
 @WebFluxTest(controllers = PushDeviceController.class)
-@Import({WebSupportConfig.class, SecuritySupportConfig.class, InternalClientConfig.class, SecurityConfig.class})
+@Import({WebSupportConfig.class, SecuritySupportConfig.class, InternalClientConfig.class})
 class PushDeviceControllerTest {
 
     private static final String USER_ID = "3f2b8c1e-5d4a-4e7b-9a10-6c2d8e4f1a22";

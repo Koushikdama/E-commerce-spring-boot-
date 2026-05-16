@@ -1,7 +1,7 @@
 package com.shopmcp.product.client;
 
+import com.shopmcp.product.config.ResilienceProperties;
 import java.io.IOException;
-import java.time.Duration;
 import java.util.concurrent.TimeoutException;
 import org.springframework.web.reactive.function.client.WebClientRequestException;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
@@ -10,8 +10,6 @@ import reactor.util.retry.RetryBackoffSpec;
 
 public final class RetryPolicy {
 
-    public static final int MAX_RETRIES = 2;
-    public static final Duration FIRST_BACKOFF = Duration.ofMillis(200);
     private static final int BAD_GATEWAY = 502;
     private static final int SERVICE_UNAVAILABLE = 503;
     private static final int GATEWAY_TIMEOUT = 504;
@@ -29,8 +27,8 @@ public final class RetryPolicy {
         };
     }
 
-    public static RetryBackoffSpec transientRetry() {
-        return Retry.backoff(MAX_RETRIES, FIRST_BACKOFF)
+    public static RetryBackoffSpec transientRetry(ResilienceProperties.Retry retry) {
+        return Retry.backoff(retry.maxRetries(), retry.firstBackoff())
                 .filter(RetryPolicy::isTransient)
                 .onRetryExhaustedThrow((spec, signal) -> signal.failure());
     }

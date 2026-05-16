@@ -27,7 +27,6 @@ import com.shopmcp.order.mapper.FulfilmentMapper;
 import com.shopmcp.order.mapper.OrderMapper;
 import com.shopmcp.order.repository.FulfilmentRepository;
 import com.shopmcp.order.repository.FulfilmentSearchCriteria;
-import com.shopmcp.order.security.Permission;
 import com.shopmcp.order.support.OrderStore;
 import com.shopmcp.order.support.TestData;
 import com.shopmcp.order.util.Ids;
@@ -44,7 +43,7 @@ class FulfilmentServiceTest {
 
     private static final ShipItemRequest DELHIVERY = new ShipItemRequest("Delhivery", "DLV4839201776IN");
     private static final ShipItemRequest BLUE_DART = new ShipItemRequest("Blue Dart", "BD77120934IN");
-    private static final PageQuery PAGE = PageQuery.of(0, 20);
+    private static final PageQuery PAGE = new PageQuery(0, 20);
     private static final Instant FROM = Instant.parse("2026-10-01T00:00:00Z");
 
     private final NotificationClient notificationClient = mock(NotificationClient.class);
@@ -192,7 +191,7 @@ class FulfilmentServiceTest {
         Order order = store.save(TestData.confirmedOrder(TestData.USER_ID));
         String itemId = order.itemsOf(TestData.VENDOR_A).getFirst().getId();
 
-        StepVerifier.create(service.get(TestData.staff(Permission.ORDERS_READ.value()), itemId))
+        StepVerifier.create(service.get(TestData.staff("ALL"), itemId))
                 .assertNext(response -> assertThat(response.userId()).isEqualTo(TestData.USER_ID))
                 .verifyComplete();
         verifyNoInteractions(storeContextService);
@@ -235,7 +234,7 @@ class FulfilmentServiceTest {
         order.recordStatus(OrderStatus.SHIPPED, "shipped", Actor.vendor(TestData.VENDOR_A_USER), TestData.NOW);
         store.save(order);
 
-        StepVerifier.create(service.deliver(TestData.staff(Permission.ORDERS_MANAGE.value()), order.getId()))
+        StepVerifier.create(service.deliver(TestData.staff("ALL"), order.getId()))
                 .assertNext(response -> {
                     assertThat(response.status()).isEqualTo(OrderStatus.DELIVERED);
                     assertThat(response.deliveredAt()).isEqualTo(TestData.NOW);
@@ -255,14 +254,14 @@ class FulfilmentServiceTest {
         order.recordStatus(OrderStatus.PARTIALLY_SHIPPED, "shipped", Actor.system(), TestData.NOW);
         store.save(order);
 
-        StepVerifier.create(service.deliver(TestData.staff(Permission.ORDERS_MANAGE.value()), order.getId()))
+        StepVerifier.create(service.deliver(TestData.staff("ALL"), order.getId()))
                 .expectError(InvalidOrderStateException.class)
                 .verify();
     }
 
     @Test
     void deliveringAnUnknownOrderIsNotFound() {
-        StepVerifier.create(service.deliver(TestData.staff(Permission.ORDERS_MANAGE.value()), Ids.newId()))
+        StepVerifier.create(service.deliver(TestData.staff("ALL"), Ids.newId()))
                 .expectError(OrderNotFoundException.class)
                 .verify();
     }

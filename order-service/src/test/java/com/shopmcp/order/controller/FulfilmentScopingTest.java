@@ -47,8 +47,7 @@ class FulfilmentScopingTest {
     private static final String FULFILMENTS = "/api/fulfilments/search";
     private static final String FULFILMENT = "/api/fulfilments/{id}";
     private static final String SHIP = "/api/fulfilments/{id}/ship";
-    private static final String READ = "orders:read";
-    private static final String STORE_MANAGE = "store:manage";
+    private static final String ALL = "ALL";
     private static final String SHIP_BODY = "{\"carrier\":\"Delhivery\",\"trackingNumber\":\"DLV4839201776IN\"}";
     private static final Instant FROM = Instant.parse("2026-10-01T00:00:00Z");
     private static final Instant TO = Instant.parse("2026-11-01T00:00:00Z");
@@ -95,7 +94,7 @@ class FulfilmentScopingTest {
 
         webTestClient.mutateWith(GatewayHeaders.vendor(TestData.VENDOR_A_USER)).post().uri(FULFILMENTS)
                 .bodyValue(Map.of("filters", Map.of("status", List.of("PENDING"))))
-                .headers(GatewayHeaders.permissions(STORE_MANAGE))
+                .headers(GatewayHeaders.scopes())
                 .exchange()
                 .expectStatus().isOk()
                 .expectBody()
@@ -112,12 +111,12 @@ class FulfilmentScopingTest {
         String foreignLine = order.itemsOf(TestData.VENDOR_B).getFirst().getId();
 
         webTestClient.mutateWith(GatewayHeaders.vendor(TestData.VENDOR_A_USER)).get().uri(FULFILMENT, foreignLine)
-                .headers(GatewayHeaders.permissions(STORE_MANAGE))
+                .headers(GatewayHeaders.scopes())
                 .exchange()
                 .expectStatus().isNotFound()
                 .expectBody().jsonPath("$.code").isEqualTo("FULFILMENT_NOT_FOUND");
         webTestClient.mutateWith(GatewayHeaders.vendor(TestData.VENDOR_A_USER)).get().uri(FULFILMENT, ownLine)
-                .headers(GatewayHeaders.permissions(STORE_MANAGE))
+                .headers(GatewayHeaders.scopes())
                 .exchange()
                 .expectStatus().isOk()
                 .expectBody()
@@ -139,7 +138,7 @@ class FulfilmentScopingTest {
         webTestClient.mutateWith(GatewayHeaders.staff(TestData.ADMIN_ID)).post().uri(FULFILMENTS)
                 .bodyValue(Map.of("filters", Map.of("vendorId", TestData.VENDOR_B, "orderId", order.getId(),
                         "status", List.of("PENDING"), "placedFrom", FROM.toString(), "placedTo", TO.toString())))
-                .headers(GatewayHeaders.permissions(READ))
+                .headers(GatewayHeaders.scopes(ALL))
                 .exchange()
                 .expectStatus().isOk()
                 .expectBody()
@@ -156,7 +155,7 @@ class FulfilmentScopingTest {
         String line = order.itemsOf(TestData.VENDOR_A).getFirst().getId();
 
         webTestClient.mutateWith(GatewayHeaders.staff(TestData.ADMIN_ID)).get().uri(FULFILMENT, line)
-                .headers(GatewayHeaders.permissions(READ))
+                .headers(GatewayHeaders.scopes(ALL))
                 .exchange()
                 .expectStatus().isOk()
                 .expectBody().jsonPath("$.userId").isEqualTo(TestData.OTHER_USER_ID);
@@ -166,7 +165,7 @@ class FulfilmentScopingTest {
     void ownerCannotUseStaffOnlyFilters() {
         webTestClient.mutateWith(GatewayHeaders.vendor(TestData.VENDOR_A_USER)).post().uri(FULFILMENTS)
                 .bodyValue(Map.of("filters", Map.of("vendorId", TestData.VENDOR_B)))
-                .headers(GatewayHeaders.permissions(STORE_MANAGE))
+                .headers(GatewayHeaders.scopes())
                 .exchange()
                 .expectStatus().isBadRequest()
                 .expectBody()
@@ -193,7 +192,7 @@ class FulfilmentScopingTest {
         String line = order.itemsOf(TestData.VENDOR_A).getFirst().getId();
 
         webTestClient.mutateWith(GatewayHeaders.vendor(TestData.VENDOR_A_USER)).post().uri(SHIP, line)
-                .headers(GatewayHeaders.permissions(STORE_MANAGE))
+                .headers(GatewayHeaders.scopes())
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(SHIP_BODY)
                 .exchange()
@@ -221,7 +220,7 @@ class FulfilmentScopingTest {
         store.save(order);
 
         webTestClient.mutateWith(GatewayHeaders.vendor(TestData.VENDOR_A_USER)).post().uri(SHIP, item.getId())
-                .headers(GatewayHeaders.permissions(STORE_MANAGE))
+                .headers(GatewayHeaders.scopes())
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(SHIP_BODY)
                 .exchange()
@@ -238,7 +237,7 @@ class FulfilmentScopingTest {
         String line = order.itemsOf(TestData.VENDOR_A).getFirst().getId();
 
         webTestClient.mutateWith(GatewayHeaders.vendor(TestData.VENDOR_B_USER)).post().uri(SHIP, line)
-                .headers(GatewayHeaders.permissions(STORE_MANAGE))
+                .headers(GatewayHeaders.scopes())
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(SHIP_BODY)
                 .exchange()
@@ -256,7 +255,7 @@ class FulfilmentScopingTest {
 
         webTestClient.mutateWith(GatewayHeaders.staff(TestData.ADMIN_ID)).post()
                 .uri(SHIP, order.getItems().getFirst().getId())
-                .headers(GatewayHeaders.permissions(READ))
+                .headers(GatewayHeaders.scopes(ALL))
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(SHIP_BODY)
                 .exchange()

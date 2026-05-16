@@ -43,7 +43,7 @@ class NotificationRetentionJobTest {
         pushDeviceRepository = mock(PushDeviceRepository.class);
         when(pushDeviceRepository.deleteSeenBefore(any(), anyInt())).thenReturn(Mono.just(0));
         meterRegistry = new SimpleMeterRegistry();
-        NotificationProperties properties = new NotificationProperties(Duration.ofSeconds(30), 4,
+        NotificationProperties properties = new NotificationProperties(Duration.ofSeconds(30), 4, 500,
                 new NotificationProperties.Retention("0 0 3 * * *", "Asia/Kolkata", 90, 30, BATCH));
         job = new NotificationRetentionJob(notificationRepository, emailLogRepository, pushDeviceRepository,
                 properties, new PushProperties("mock", 10, 60, 4), meterRegistry, Clock.fixed(NOW, ZoneOffset.UTC));

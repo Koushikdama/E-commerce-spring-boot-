@@ -13,6 +13,7 @@ import com.shopmcp.payment.repository.PaymentRepository;
 import com.shopmcp.payment.repository.PaymentSearchCriteria;
 import com.shopmcp.payment.repository.RefundRepository;
 import com.shopmcp.payment.web.PageQuery;
+import com.shopmcp.payment.web.Paging;
 import com.shopmcp.payment.web.SortQuery;
 import java.util.List;
 import java.util.Map;
@@ -35,13 +36,16 @@ public class PaymentQueryService {
     private final RefundRepository refundRepository;
     private final PaymentQueryRepository queryRepository;
     private final PaymentMapper mapper;
+    private final Paging paging;
 
     public PaymentQueryService(PaymentRepository paymentRepository, RefundRepository refundRepository,
-                               PaymentQueryRepository queryRepository, PaymentMapper mapper) {
+                               PaymentQueryRepository queryRepository, PaymentMapper mapper,
+                               Paging paging) {
         this.paymentRepository = paymentRepository;
         this.refundRepository = refundRepository;
         this.queryRepository = queryRepository;
         this.mapper = mapper;
+        this.paging = paging;
     }
 
     public Mono<PageResponse<PaymentResponse>> findOwnByOrder(String userId, String orderId, PageQuery pageQuery) {
@@ -72,8 +76,12 @@ public class PaymentQueryService {
     }
 
     public Mono<PageResponse<PaymentResponse>> search(SearchRequest<PaymentSearchFilters> request) {
+        return Mono.defer(() -> search(request, paging.of(request.page(), request.size())));
+    }
+
+    public Mono<PageResponse<PaymentResponse>> search(SearchRequest<PaymentSearchFilters> request,
+                                                      PageQuery pageQuery) {
         return Mono.defer(() -> {
-            PageQuery pageQuery = request.pageQuery();
             PaymentSearchFilters filters = request.filtersOr(PaymentSearchFilters.NONE);
             SortQuery sort = SortQuery.of(request.sort(), SORT_FIELDS, DEFAULT_SORT);
             PaymentSearchCriteria criteria = new PaymentSearchCriteria(filters.status(), filters.orderId(),

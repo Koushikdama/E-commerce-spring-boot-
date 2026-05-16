@@ -1,5 +1,9 @@
 package com.shopmcp.product.controller;
 
+import java.util.List;
+import java.math.BigDecimal;
+import com.shopmcp.product.dto.response.BulkResultResponse;
+import com.shopmcp.product.dto.response.BulkItemResult;
 import static com.shopmcp.product.support.TestData.AUDIO;
 import static com.shopmcp.product.support.TestData.PRODUCT_ID;
 import static com.shopmcp.product.support.TestData.USER_A;
@@ -21,6 +25,7 @@ import com.shopmcp.product.exception.ProductNotFoundException;
 import com.shopmcp.product.exception.ShopException;
 import com.shopmcp.product.exception.VendorNotActiveException;
 import com.shopmcp.product.mapper.ProductMapper;
+import com.shopmcp.product.security.AccessScope;
 import com.shopmcp.product.service.ImageUploadCommand;
 import com.shopmcp.product.support.TestData;
 import java.nio.charset.StandardCharsets;
@@ -40,7 +45,7 @@ class ProductManagementControllerTest extends ControllerTestSupport {
 
     private static final String PRODUCTS = "/api/products";
     private static final String IMAGES = "/api/products/{productId}/images";
-    private static final String STORE_MANAGE = "store:manage";
+    private static final String STORE = "STORE";
     private static final String IMAGE_ID = "3a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
     private static final String IMAGE_URL = "https://raw.githubusercontent.com/o/r/main/products/x.jpg";
     private static final int OVERSIZED_PART_BYTES = 3 * 1024 * 1024 + 1;
@@ -114,7 +119,7 @@ class ProductManagementControllerTest extends ControllerTestSupport {
 
         webTestClient.mutateWith(asVendor(USER_B))
                 .patch().uri(PRODUCTS + "/{id}/status", PRODUCT_ID)
-                .headers(gateway(STORE_MANAGE))
+                .headers(gateway(STORE))
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue("{\"status\":\"INACTIVE\"}")
                 .exchange()
@@ -124,16 +129,16 @@ class ProductManagementControllerTest extends ControllerTestSupport {
     }
 
     @Test
-    void statusChangePassesGatewayPermissionsToTheService() {
+    void statusChangePassesGatewayScopesToTheService() {
         when(productManagementService.changeStatus(argThat(user -> USER_A.equals(user.userId())
-                        && user.permissions().contains(STORE_MANAGE)), eq(PRODUCT_ID),
+                        && user.hasScope(AccessScope.STORE)), eq(PRODUCT_ID),
                 argThat(request -> request.status() == ProductStatus.INACTIVE)))
                 .thenReturn(Mono.just(ProductMapper.toManaged(TestData.product(PRODUCT_ID, VENDOR_A, AUDIO)
                         .withStatus(ProductStatus.INACTIVE, TestData.NOW), null, null)));
 
         webTestClient.mutateWith(asVendor(USER_A))
                 .patch().uri(PRODUCTS + "/{id}/status", PRODUCT_ID)
-                .headers(gateway(STORE_MANAGE))
+                .headers(gateway(STORE))
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue("{\"status\":\"INACTIVE\"}")
                 .exchange()
@@ -273,7 +278,7 @@ class ProductManagementControllerTest extends ControllerTestSupport {
 
         webTestClient.mutateWith(asVendor(USER_B))
                 .post().uri(IMAGES, PRODUCT_ID)
-                .headers(gateway(STORE_MANAGE))
+                .headers(gateway(STORE))
                 .contentType(MediaType.MULTIPART_FORM_DATA)
                 .body(BodyInserters.fromMultipartData(multipart("jpeg-bytes".getBytes(StandardCharsets.UTF_8),
                         null)))
@@ -283,12 +288,12 @@ class ProductManagementControllerTest extends ControllerTestSupport {
                 .jsonPath(CODE).isEqualTo("PRODUCT_NOT_FOUND");
         webTestClient.mutateWith(asVendor(USER_B))
                 .delete().uri(IMAGES + "/{imageId}", PRODUCT_ID, IMAGE_ID)
-                .headers(gateway(STORE_MANAGE))
+                .headers(gateway(STORE))
                 .exchange()
                 .expectStatus().isNotFound();
         webTestClient.mutateWith(asVendor(USER_B))
                 .patch().uri(IMAGES + "/{imageId}/primary", PRODUCT_ID, IMAGE_ID)
-                .headers(gateway(STORE_MANAGE))
+                .headers(gateway(STORE))
                 .exchange()
                 .expectStatus().isNotFound();
     }
@@ -313,5 +318,35 @@ class ProductManagementControllerTest extends ControllerTestSupport {
         } finally {
             DataBufferUtils.release(buffer);
         }
+    }
+
+    @Test
+    void bulkPriceChangeValidatesRowsAndReturnsOneResultPerRow() {
+        when(bulkPriceService.changePrices(argThat(user -> USER_A.equals(user.userId())),
+                argThat(request -> request.items().size() == 1)))
+                .thenReturn(Mono.just(BulkResultResponse.of(List.of(BulkItemResult.ok(PRODUCT_ID,
+                        new BigDecimal("499.00"), new BigDecimal("599.00"))))));
+
+        webTestClient.mutateWith(asVendor(USER_A))
+                .post().uri("/api/products/bulk/price")
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue("{\"items\":[{\"productId\":\"%s\",\"price\":499.00,\"mrp\":599.00}]}".formatted(PRODUCT_ID))
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.succeeded").isEqualTo(1)
+                .jsonPath("$.results[0].price").isEqualTo(499.00);
+
+        List.of("{\"items\":[]}",
+                        "{\"items\":[{\"productId\":\"nope\",\"price\":10}]}",
+                        "{\"items\":[{\"productId\":\"%s\",\"price\":0}]}".formatted(PRODUCT_ID),
+                        "{\"items\":[{\"productId\":\"%s\",\"price\":500,\"mrp\":400}]}".formatted(PRODUCT_ID))
+                .forEach(body -> webTestClient.mutateWith(asVendor(USER_A))
+                        .post().uri("/api/products/bulk/price")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .bodyValue(body)
+                        .exchange()
+                        .expectStatus().isBadRequest()
+                        .expectBody().jsonPath(CODE).isEqualTo("VALIDATION_FAILED"));
     }
 }

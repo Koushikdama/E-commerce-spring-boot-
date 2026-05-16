@@ -43,10 +43,11 @@ class OrderClientTest {
     @BeforeEach
     void setUp() {
         server.resetAll();
-        client = new OrderClient(new InternalWebClientFactory(WebClient.builder()),
+        client = new OrderClient(new InternalWebClientFactory(WebClient.builder(), TestResilience.PROPERTIES),
                 new ServiceUrls(server.baseUrl(), server.baseUrl(), server.baseUrl(),
                         server.baseUrl()),
-                new DownstreamGuard(), new DownstreamProperties(Duration.ofSeconds(5), Duration.ofSeconds(5)));
+                TestResilience.guard(), new DownstreamProperties(Duration.ofSeconds(5), Duration.ofSeconds(5),
+                        Duration.ofSeconds(1)));
     }
 
     @Test

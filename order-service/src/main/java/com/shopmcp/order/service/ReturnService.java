@@ -28,8 +28,8 @@ import com.shopmcp.order.exception.StockReturnRejectedException;
 import com.shopmcp.order.mapper.ReturnMapper;
 import com.shopmcp.order.repository.ReturnRepository;
 import com.shopmcp.order.repository.ReturnSearchCriteria;
+import com.shopmcp.order.security.AccessScope;
 import com.shopmcp.order.security.CurrentUser;
-import com.shopmcp.order.security.Permission;
 import com.shopmcp.order.util.Ids;
 import com.shopmcp.order.web.PageQuery;
 import java.time.Clock;
@@ -93,9 +93,9 @@ public class ReturnService {
                     .flatMap(storeId -> search(new ReturnSearchCriteria(null, storeId, status), page,
                             mapper::toStoreResponse));
             case ALL -> {
-                if (!caller.hasPermission(Permission.ORDERS_READ)) {
-                    yield Mono.error(new ShopException(ErrorCode.FORBIDDEN, "Listing all returns requires the "
-                            + Permission.ORDERS_READ.value() + " permission."));
+                if (!caller.hasScope(AccessScope.ALL)) {
+                    yield Mono.error(new ShopException(ErrorCode.FORBIDDEN,
+                            "You are not allowed to list all returns."));
                 }
                 yield search(new ReturnSearchCriteria(null, vendorId, status), page, mapper::toFullResponse);
             }
@@ -104,7 +104,7 @@ public class ReturnService {
 
     public Mono<ReturnResponse> get(CurrentUser caller, String returnId) {
         return find(returnId).flatMap(request -> {
-            if (caller.hasPermission(Permission.ORDERS_READ)) {
+            if (caller.hasScope(AccessScope.ALL)) {
                 return Mono.just(mapper.toFullResponse(request));
             }
             if (request.userId().equals(caller.userId())) {
@@ -175,7 +175,7 @@ public class ReturnService {
 
     private Mono<ReturnResponse> decide(CurrentUser caller, String returnId, Decision decision) {
         return find(returnId).flatMap(request -> {
-            if (!caller.hasPermission(Permission.ORDERS_MANAGE)) {
+            if (!caller.hasScope(AccessScope.ALL)) {
                 return requireStoreOwner(caller, request)
                         .flatMap(owned -> decision.apply(Actor.vendor(caller.userId()), mapper::toStoreResponse));
             }

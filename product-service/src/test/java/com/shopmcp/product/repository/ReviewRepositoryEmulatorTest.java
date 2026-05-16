@@ -34,7 +34,7 @@ class ReviewRepositoryEmulatorTest {
 
     private static final String PROJECT_ID = "demo-review-repository";
     private static final Duration TIMEOUT = Duration.ofSeconds(20);
-    private static final PageQuery FIRST_PAGE = PageQuery.of(0, 20);
+    private static final PageQuery FIRST_PAGE = new PageQuery(0, 20);
     private static Firestore firestore;
 
     private final ProductRepository products = new ProductRepository(firestore);

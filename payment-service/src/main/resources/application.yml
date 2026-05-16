@@ -10,6 +10,24 @@ spring:
     default-property-inclusion: non_null
 
 shopmcp:
+  export:
+    max-rows: 2000
+    page-size: 100
+  resilience:
+    default-timeout: 2s
+    connect-timeout: 1s
+    response-timeout: 3s
+    retry-after: 30s
+    retry:
+      max-retries: 2
+      first-backoff: 200ms
+    circuit-breaker:
+      failure-rate-threshold: 50
+      sliding-window-size: 20
+      open-state-duration: 30s
+  paging:
+    default-size: 20
+    max-size: 100
   firebase:
     project-id: payment-service-27862
     credentials-path: secrets/payment-service.json

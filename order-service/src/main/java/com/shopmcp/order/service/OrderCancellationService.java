@@ -5,6 +5,7 @@ import com.shopmcp.order.client.PaymentClient;
 import com.shopmcp.order.client.dto.RefundRequest;
 import com.shopmcp.order.client.dto.ReservationItemDto;
 import com.shopmcp.order.client.dto.StockReturnRequest;
+import com.shopmcp.order.config.OrderProperties;
 import com.shopmcp.order.dto.response.OrderResponse;
 import com.shopmcp.order.entity.Actor;
 import com.shopmcp.order.entity.CancellationReason;
@@ -19,8 +20,8 @@ import com.shopmcp.order.exception.ReservationNotActiveException;
 import com.shopmcp.order.exception.ValidationException;
 import com.shopmcp.order.mapper.OrderMapper;
 import com.shopmcp.order.repository.OrderRepository;
+import com.shopmcp.order.security.AccessScope;
 import com.shopmcp.order.security.CurrentUser;
-import com.shopmcp.order.security.Permission;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
@@ -37,9 +38,8 @@ public class OrderCancellationService {
     static final String STOCK_RETURN_STEP = "stock_return";
     static final String RESTORE_ITEMS_STEP = "restore_items";
     private static final String REASON_FIELD = "reason";
-    private static final int MIN_MANAGED_REASON_LENGTH = 5;
     private static final String REASON_REQUIRED = "must not be blank";
-    private static final String REASON_TOO_SHORT = "size must be at least " + MIN_MANAGED_REASON_LENGTH;
+    private static final String REASON_TOO_SHORT = "size must be at least ";
     private static final String PAYMENT_IN_PROGRESS = "A payment for this order is in progress.";
     private static final String PAYMENT_BEING_FINALISED = "The payment is being finalised, try again shortly.";
     private static final String PAYMENT_WON_RACE = "The order was paid while it was being cancelled.";
@@ -55,11 +55,13 @@ public class OrderCancellationService {
     private final OrderMapper orderMapper;
     private final OrderMetrics metrics;
     private final Clock clock;
+    private final int minManagedReasonLength;
 
     public OrderCancellationService(OrderRepository orderRepository, InventoryClient inventoryClient,
                                     PaymentClient paymentClient, PaymentOrchestrationService paymentOrchestration,
                                     OrderStateMachine stateMachine, OrderNotifier notifier, OrderMapper orderMapper,
-                                    OrderMetrics metrics, Clock clock) {
+                                    OrderMetrics metrics, Clock clock,
+                                    OrderProperties orderProperties) {
         this.orderRepository = orderRepository;
         this.inventoryClient = inventoryClient;
         this.paymentClient = paymentClient;
@@ -69,10 +71,11 @@ public class OrderCancellationService {
         this.orderMapper = orderMapper;
         this.metrics = metrics;
         this.clock = clock;
+        this.minManagedReasonLength = orderProperties.cancellation().minManagedReasonLength();
     }
 
     public Mono<OrderResponse> cancel(CurrentUser caller, String orderId, String reason) {
-        if (caller.hasPermission(Permission.ORDERS_MANAGE)) {
+        if (caller.hasScope(AccessScope.ALL)) {
             return cancelAny(caller, orderId, reason);
         }
         return cancelByUser(caller, orderId, reason);
@@ -237,13 +240,13 @@ public class OrderCancellationService {
         return isUnpaidAndFree(order, now) && order.isExpired(now);
     }
 
-    private static String requireManagedReason(String reason) {
+    private String requireManagedReason(String reason) {
         if (reason == null || reason.isBlank()) {
             throw new ValidationException(REASON_FIELD, REASON_REQUIRED, reason);
         }
         String trimmed = reason.trim();
-        if (trimmed.length() < MIN_MANAGED_REASON_LENGTH) {
-            throw new ValidationException(REASON_FIELD, REASON_TOO_SHORT, reason);
+        if (trimmed.length() < minManagedReasonLength) {
+            throw new ValidationException(REASON_FIELD, REASON_TOO_SHORT + minManagedReasonLength, reason);
         }
         return trimmed;
     }

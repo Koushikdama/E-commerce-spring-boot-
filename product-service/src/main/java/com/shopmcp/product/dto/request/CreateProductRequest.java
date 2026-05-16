@@ -7,7 +7,6 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Digits;
-import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -31,8 +30,8 @@ public record CreateProductRequest(
         @Digits(integer = ProductConstraints.PRICE_INTEGER_DIGITS, fraction = ProductConstraints.PRICE_FRACTION_DIGITS)
         BigDecimal mrp,
         @NotBlank @UUID String categoryId,
-        @NotNull @Min(0) @Max(ProductConstraints.MAX_INITIAL_STOCK) Integer initialStock,
-        @Min(0) @Max(ProductConstraints.MAX_LOW_STOCK_THRESHOLD) Integer lowStockThreshold,
-        @Size(max = ProductConstraints.MAX_ATTRIBUTES) @UniqueAttributeNames
+        @NotNull @Min(0) Integer initialStock,
+        @Min(0) Integer lowStockThreshold,
+        @UniqueAttributeNames
         List<@Valid @NotNull ProductAttributeRequest> attributes) implements PricedRequest {
 }

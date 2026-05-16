@@ -25,6 +25,6 @@ public class ProductClient {
                 .uri(BACK_IN_STOCK_PATH, productId)
                 .retrieve()
                 .toBodilessEntity()
-                .then(), DownstreamGuard.DEFAULT_TIMEOUT);
+                .then(), downstreamGuard.defaultTimeout());
     }
 }

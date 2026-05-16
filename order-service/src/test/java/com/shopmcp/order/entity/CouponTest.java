@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Test;
 class CouponTest {
 
     private static final BigDecimal SUBTOTAL = new BigDecimal("1000.00");
+    private static final BigDecimal LOWEST = new BigDecimal("1.00");
 
     @Test
     void rejectionsFollowTheRules() {
@@ -30,13 +31,13 @@ class CouponTest {
 
     @Test
     void discountIsCappedAndNeverMakesAnOrderFree() {
-        assertThat(coupon(CouponType.PERCENT, "15.00", null, 5, true, 0).discountFor(SUBTOTAL))
+        assertThat(coupon(CouponType.PERCENT, "15.00", null, 5, true, 0).discountFor(SUBTOTAL, LOWEST))
                 .isEqualByComparingTo("150.00");
-        assertThat(coupon(CouponType.PERCENT, "15.00", "100.00", 5, true, 0).discountFor(SUBTOTAL))
+        assertThat(coupon(CouponType.PERCENT, "15.00", "100.00", 5, true, 0).discountFor(SUBTOTAL, LOWEST))
                 .isEqualByComparingTo("100.00");
-        assertThat(coupon(CouponType.FIXED, "5000.00", null, 5, true, 0).discountFor(SUBTOTAL))
+        assertThat(coupon(CouponType.FIXED, "5000.00", null, 5, true, 0).discountFor(SUBTOTAL, LOWEST))
                 .isEqualByComparingTo("999.00");
-        assertThat(coupon(CouponType.FIXED, "50.00", null, 5, true, 0).discountFor(new BigDecimal("0.50")))
+        assertThat(coupon(CouponType.FIXED, "50.00", null, 5, true, 0).discountFor(new BigDecimal("0.50"), LOWEST))
                 .isEqualByComparingTo("0.00");
     }
 

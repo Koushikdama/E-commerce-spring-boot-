@@ -9,6 +9,7 @@ import com.shopmcp.order.entity.Coupon;
 import com.shopmcp.order.entity.CouponRejection;
 import com.shopmcp.order.entity.Order;
 import com.shopmcp.order.exception.CouponNotApplicableException;
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 
@@ -28,7 +29,8 @@ final class CouponRedemptions {
                 CouponDocuments.redemption(firestore, order.getCouponCode(), order.getUserId()));
     }
 
-    static void redeem(Transaction transaction, Order order, List<DocumentSnapshot> snapshots) {
+    static void redeem(Transaction transaction, Order order, List<DocumentSnapshot> snapshots,
+                       BigDecimal lowestPayable) {
         if (snapshots.isEmpty()) {
             return;
         }
@@ -42,7 +44,7 @@ final class CouponRedemptions {
         coupon.rejection(order.getSubtotal(), usedByCustomer, order.getCreatedAt()).ifPresent(rejection -> {
             throw new CouponNotApplicableException(rejection);
         });
-        if (coupon.discountFor(order.getSubtotal()).compareTo(order.getDiscount()) != 0) {
+        if (coupon.discountFor(order.getSubtotal(), lowestPayable).compareTo(order.getDiscount()) != 0) {
             throw new CouponNotApplicableException(CouponRejection.CHANGED);
         }
         transaction.update(couponSnapshot.getReference(), CouponDocuments.USED_COUNT, FieldValue.increment(1));

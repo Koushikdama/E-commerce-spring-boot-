@@ -1,5 +1,7 @@
 package com.shopmcp.product.service;
 
+import com.shopmcp.product.config.PagingProperties;
+import com.shopmcp.product.web.Paging;
 import static com.shopmcp.product.support.TestData.AUDIO;
 import static com.shopmcp.product.support.TestData.NOW;
 import static com.shopmcp.product.support.TestData.PRODUCT_ID;
@@ -51,7 +53,7 @@ class ReviewModerationServiceTest {
     @BeforeEach
     void setUp() {
         service = new ReviewModerationService(reviewRepository, vendorContextService, reviewEvents,
-                new TimeSource(Clock.fixed(NOW, ZoneOffset.UTC)));
+                new TimeSource(Clock.fixed(NOW, ZoneOffset.UTC)), new Paging(new PagingProperties(20, 100)));
     }
 
     @Test

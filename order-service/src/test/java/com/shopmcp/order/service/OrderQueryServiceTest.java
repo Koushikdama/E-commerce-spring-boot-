@@ -15,7 +15,6 @@ import com.shopmcp.order.exception.ValidationException;
 import com.shopmcp.order.mapper.OrderMapper;
 import com.shopmcp.order.repository.OrderSearchCriteria;
 import com.shopmcp.order.security.CurrentUser;
-import com.shopmcp.order.security.Permission;
 import com.shopmcp.order.support.OrderStore;
 import com.shopmcp.order.support.TestData;
 import com.shopmcp.order.web.PageQuery;
@@ -30,7 +29,7 @@ import reactor.test.StepVerifier;
 
 class OrderQueryServiceTest {
 
-    private static final PageQuery PAGE = PageQuery.of(0, 20);
+    private static final PageQuery PAGE = new PageQuery(0, 20);
     private static final Instant FROM = Instant.parse("2026-10-01T00:00:00Z");
     private static final Instant TO = Instant.parse("2026-10-31T23:59:59Z");
 
@@ -58,7 +57,7 @@ class OrderQueryServiceTest {
     void readerGetsAnyOrderWithTheFullView() {
         Order order = store.save(TestData.confirmedOrder(TestData.USER_ID));
 
-        StepVerifier.create(service.get(TestData.staff(Permission.ORDERS_READ.value()), order.getId()))
+        StepVerifier.create(service.get(TestData.staff("ALL"), order.getId()))
                 .assertNext(response -> {
                     assertThat(response.userId()).isEqualTo(TestData.USER_ID);
                     assertThat(response.reservationId()).isEqualTo(TestData.RESERVATION_ID);
@@ -73,7 +72,7 @@ class OrderQueryServiceTest {
         Order own = store.save(TestData.confirmedOrder(TestData.USER_ID));
         Order foreign = store.save(TestData.confirmedOrder(TestData.OTHER_USER_ID));
         CurrentUser manager = new CurrentUser(TestData.USER_ID, "asha@example.com", "Asha Rao",
-                Set.of("USER", "SUPPORT_AGENT"), Set.of(Permission.ORDERS_MANAGE.value()));
+                Set.of("USER", "SUPPORT_AGENT"), Set.of());
 
         StepVerifier.create(service.get(manager, foreign.getId()))
                 .expectError(OrderNotFoundException.class)
@@ -98,7 +97,7 @@ class OrderQueryServiceTest {
         when(store.repository().search(eq(criteria), any(), eq(PAGE))).thenReturn(Flux.just(order));
         when(store.repository().countMatching(criteria)).thenReturn(Mono.just(1L));
 
-        StepVerifier.create(service.list(TestData.staff(Permission.ORDERS_READ.value()), filter, PAGE,
+        StepVerifier.create(service.list(TestData.staff("ALL"), filter, PAGE,
                         OrderQueryService.DEFAULT_SORT))
                 .assertNext(page -> {
                     assertThat(page.totalElements()).isEqualTo(1);

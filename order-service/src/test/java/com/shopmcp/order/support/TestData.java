@@ -46,13 +46,18 @@ public final class TestData {
         return new OrderProperties(Duration.ofMinutes(15), Duration.ofSeconds(30), 15,
                 new OrderProperties.Shipping(new BigDecimal("499.00"), new BigDecimal("49.00")),
                 new OrderProperties.ExpiryJob(Duration.ofSeconds(60), Duration.ofSeconds(30), 100, 4),
-                new OrderProperties.Idempotency(Duration.ofHours(24), Duration.ofMinutes(2), "0 0 * * * *", 1000),
+                new OrderProperties.Idempotency(Duration.ofHours(24), Duration.ofMinutes(2), "0 0 * * * *", 1000,
+                        Duration.ofSeconds(1)),
                 new OrderProperties.Returns(Duration.ofDays(7), Duration.ofMinutes(2), 50),
-                new OrderProperties.Payouts(new BigDecimal("10.00"), 200));
+                new OrderProperties.Payouts(new BigDecimal("10.00"), 200),
+                new OrderProperties.Coupons(new BigDecimal("1.00"), 1, 1_000_000, 1_000, new BigDecimal("100.00")),
+                new OrderProperties.Support(100), new OrderProperties.Cancellation(5),
+                new OrderProperties.Dashboard(Duration.ofDays(30)));
     }
 
     public static ClientProperties clientProperties() {
-        return new ClientProperties(Duration.ofSeconds(2), Duration.ofSeconds(5), Duration.ofSeconds(60), 100);
+        return new ClientProperties(Duration.ofSeconds(2), Duration.ofSeconds(5), Duration.ofSeconds(60), 100,
+                Duration.ofSeconds(1));
     }
 
     public static ServiceUrls serviceUrls(String baseUrl) {
@@ -67,8 +72,8 @@ public final class TestData {
         return new CurrentUser(userId, "vendor@example.com", "Vendor", Set.of("USER", "VENDOR"), Set.of());
     }
 
-    public static CurrentUser staff(String... permissions) {
-        return new CurrentUser(ADMIN_ID, "admin@example.com", "Admin", Set.of("ADMIN"), Set.of(permissions));
+    public static CurrentUser staff(String... scopes) {
+        return new CurrentUser(ADMIN_ID, "admin@example.com", "Admin", Set.of("ADMIN"), Set.of(scopes));
     }
 
     public static Order deliveredOrder(String userId, Instant deliveredAt) {

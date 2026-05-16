@@ -49,8 +49,8 @@ class NotificationClientTest {
     @BeforeEach
     void setUp() {
         server.resetAll();
-        client = new NotificationClient(new InternalWebClientFactory(WebClient.builder()),
-                new DownstreamGuard(), new ServiceUrls(server.baseUrl(), server.baseUrl(), server.baseUrl()));
+        client = new NotificationClient(new InternalWebClientFactory(WebClient.builder(), TestResilience.PROPERTIES),
+                TestResilience.guard(), new ServiceUrls(server.baseUrl(), server.baseUrl(), server.baseUrl()));
     }
 
     @Test

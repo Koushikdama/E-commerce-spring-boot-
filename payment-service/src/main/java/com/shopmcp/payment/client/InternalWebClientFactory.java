@@ -1,13 +1,13 @@
 package com.shopmcp.payment.client;
 
+import com.shopmcp.payment.config.ResilienceProperties;
+import com.shopmcp.payment.security.CurrentUser;
+import com.shopmcp.payment.security.CurrentUserResolver;
 import com.shopmcp.payment.security.GatewayHeaders;
 import com.shopmcp.payment.web.CorrelationId;
 import io.netty.channel.ChannelOption;
 import java.time.Duration;
 import org.springframework.http.client.reactive.ReactorClientHttpConnector;
-import org.springframework.security.core.Authentication;
-import org.springframework.security.core.context.ReactiveSecurityContextHolder;
-import org.springframework.security.core.context.SecurityContext;
 import org.springframework.web.reactive.function.client.ClientRequest;
 import org.springframework.web.reactive.function.client.ExchangeFilterFunction;
 import org.springframework.web.reactive.function.client.WebClient;
@@ -16,22 +16,23 @@ import reactor.netty.http.client.HttpClient;
 
 public class InternalWebClientFactory {
 
-    public static final int CONNECT_TIMEOUT_MILLIS = 1_000;
-    public static final Duration DEFAULT_RESPONSE_TIMEOUT = Duration.ofSeconds(3);
-
     private final WebClient.Builder builder;
+    private final int connectTimeoutMillis;
+    private final Duration responseTimeout;
 
-    public InternalWebClientFactory(WebClient.Builder builder) {
+    public InternalWebClientFactory(WebClient.Builder builder, ResilienceProperties properties) {
         this.builder = builder;
+        this.connectTimeoutMillis = Math.toIntExact(properties.connectTimeout().toMillis());
+        this.responseTimeout = properties.responseTimeout();
     }
 
     public WebClient create(String baseUrl) {
-        return create(baseUrl, DEFAULT_RESPONSE_TIMEOUT);
+        return create(baseUrl, responseTimeout);
     }
 
     public WebClient create(String baseUrl, Duration responseTimeout) {
         HttpClient httpClient = HttpClient.create()
-                .option(ChannelOption.CONNECT_TIMEOUT_MILLIS, CONNECT_TIMEOUT_MILLIS)
+                .option(ChannelOption.CONNECT_TIMEOUT_MILLIS, connectTimeoutMillis)
                 .responseTimeout(responseTimeout);
         return builder.clone()
                 .baseUrl(baseUrl)
@@ -44,12 +45,9 @@ public class InternalWebClientFactory {
         return (request, next) -> Mono.deferContextual(context -> {
             ClientRequest.Builder withCorrelation = ClientRequest.from(request);
             CorrelationId.from(context).ifPresent(id -> withCorrelation.header(CorrelationId.HEADER, id));
-            return ReactiveSecurityContextHolder.getContext()
-                    .map(SecurityContext::getAuthentication)
-                    .map(Authentication::getName)
-                    .map(userId -> withCorrelation.header(GatewayHeaders.USER_ID, userId))
-                    .defaultIfEmpty(withCorrelation)
-                    .flatMap(built -> next.exchange(built.build()));
+            CurrentUserResolver.from(context).map(CurrentUser::userId)
+                    .ifPresent(userId -> withCorrelation.header(GatewayHeaders.USER_ID, userId));
+            return next.exchange(withCorrelation.build());
         });
     }
 }

@@ -7,15 +7,10 @@ import com.shopmcp.product.support.GatewayRequests;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
-import org.springframework.boot.security.autoconfigure.ReactiveUserDetailsServiceAutoConfiguration;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webtestclient.autoconfigure.AutoConfigureWebTestClient;
-import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
-import org.springframework.security.config.annotation.web.reactive.EnableWebFluxSecurity;
-import org.springframework.security.config.web.server.ServerHttpSecurity;
-import org.springframework.security.web.server.SecurityWebFilterChain;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -27,7 +22,6 @@ class GatewaySecurityTest {
 
     private static final String ME_PATH = "/api/samples/me";
     private static final String MODERATE_PATH = "/api/samples/moderate";
-    private static final String ADMIN_PATH = "/api/samples/admin";
     private static final String CODE = "$.code";
 
     @Autowired
@@ -46,7 +40,7 @@ class GatewaySecurityTest {
     @Test
     void missingUserIdIsUnauthorized() {
         webTestClient.get().uri(ME_PATH)
-                .headers(GatewayRequests.permissions("products:moderate"))
+                .headers(GatewayRequests.scopes("ALL"))
                 .exchange()
                 .expectStatus().isUnauthorized()
                 .expectBody()
@@ -54,58 +48,29 @@ class GatewaySecurityTest {
     }
 
     @Test
-    void forwardedPermissionAllowsTheAction() {
+    void forwardedScopeAllowsTheAction() {
         webTestClient.get().uri(MODERATE_PATH)
                 .headers(GatewayRequests.user("staff-1", "USER")
-                        .andThen(GatewayRequests.permissions("products:read", "products:moderate")))
+                        .andThen(GatewayRequests.scopes("STORE", "ALL")))
                 .exchange()
                 .expectStatus().isOk()
                 .expectBody(String.class).isEqualTo("moderated");
     }
 
     @Test
-    void missingPermissionIsForbidden() {
+    void missingScopeIsForbidden() {
         webTestClient.get().uri(MODERATE_PATH)
-                .headers(GatewayRequests.user("staff-1", "USER").andThen(GatewayRequests.permissions("products:read")))
+                .headers(GatewayRequests.user("staff-1", "USER").andThen(GatewayRequests.scopes("STORE")))
                 .exchange()
                 .expectStatus().isForbidden()
                 .expectBody()
                 .jsonPath(CODE).isEqualTo("FORBIDDEN");
-    }
-
-    @Test
-    void roleAuthoritiesDriveSecurityRules() {
-        webTestClient.get().uri(ADMIN_PATH)
-                .headers(GatewayRequests.user("admin-1", "USER", "ADMIN"))
-                .exchange()
-                .expectStatus().isOk();
-        webTestClient.get().uri(ADMIN_PATH)
-                .headers(GatewayRequests.user("user-1", "USER"))
-                .exchange()
-                .expectStatus().isForbidden()
-                .expectBody()
-                .jsonPath(CODE).isEqualTo("FORBIDDEN");
-        webTestClient.get().uri(ADMIN_PATH)
-                .exchange()
-                .expectStatus().isUnauthorized()
-                .expectBody()
-                .jsonPath(CODE).isEqualTo("UNAUTHORIZED");
     }
 
     @Configuration(proxyBeanMethods = false)
-    @EnableAutoConfiguration(exclude = ReactiveUserDetailsServiceAutoConfiguration.class)
-    @EnableWebFluxSecurity
+    @EnableAutoConfiguration
     @Import({WebSupportConfig.class, SecuritySupportConfig.class, TestApplication.SampleController.class})
     static class TestApplication {
-
-        @Bean
-        SecurityWebFilterChain testSecurity(ServerHttpSecurity http, ShopSecurity shopSecurity) {
-            return shopSecurity.stateless(http)
-                    .authorizeExchange(exchange -> exchange
-                            .pathMatchers(ADMIN_PATH).hasRole(SystemRole.ADMIN.name())
-                            .anyExchange().permitAll())
-                    .build();
-        }
 
         @RestController
         static class SampleController {
@@ -125,14 +90,9 @@ class GatewaySecurityTest {
             @GetMapping(MODERATE_PATH)
             Mono<String> moderate() {
                 return currentUserResolver.currentUser()
-                        .filter(user -> user.hasPermission(Permission.PRODUCTS_MODERATE))
+                        .filter(user -> user.hasScope(AccessScope.ALL))
                         .switchIfEmpty(Mono.error(() -> new ShopException(ErrorCode.FORBIDDEN, "Not allowed.")))
                         .map(user -> "moderated");
-            }
-
-            @GetMapping(ADMIN_PATH)
-            Mono<String> admin() {
-                return Mono.just("admin");
             }
         }
     }

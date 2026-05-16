@@ -21,6 +21,7 @@ import com.shopmcp.order.client.dto.CartDto;
 import com.shopmcp.order.client.dto.CartLineDto;
 import com.shopmcp.order.client.dto.ProductSnapshotDto;
 import com.shopmcp.order.client.dto.ReservationDto;
+import com.shopmcp.order.client.TestResilience;
 import com.shopmcp.order.client.dto.UnavailableStockDto;
 import com.shopmcp.order.dto.request.CheckoutRequest;
 import com.shopmcp.order.dto.response.OrderResponse;
@@ -77,10 +78,11 @@ class CheckoutServiceTest {
         when(cartClient.clearCart(anyString())).thenReturn(Mono.empty());
         when(userClient.getAddress(TestData.USER_ID, TestData.ADDRESS_ID)).thenReturn(Mono.just(address()));
         service = new CheckoutService(idempotency.service(), cartClient, userClient, productClient, inventoryClient,
-                storeContextService, new CouponService(couponRepository, new CouponMapper(), TestData.CLOCK),
+                storeContextService, new CouponService(couponRepository, new CouponMapper(), TestData.CLOCK,
+                        TestData.orderProperties()),
                 new PricingCalculator(TestData.orderProperties()), new OrderNumberGenerator(TestData.CLOCK),
                 store.repository(), new OrderStateMachine(), new OrderNotifier(notificationClient),
-                new OrderMapper(), TestData.orderProperties(), TestData.CLOCK);
+                new OrderMapper(), TestData.orderProperties(), TestResilience.PROPERTIES, TestData.CLOCK);
     }
 
     @Test

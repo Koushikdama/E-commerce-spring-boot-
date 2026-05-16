@@ -60,6 +60,6 @@ public class VendorClient {
                 .retrieve()
                 .toBodilessEntity()
                 .then();
-        return guard.idempotentWrite(SERVICE, call, DownstreamGuard.DEFAULT_TIMEOUT);
+        return guard.idempotentWrite(SERVICE, call, guard.defaultTimeout());
     }
 }

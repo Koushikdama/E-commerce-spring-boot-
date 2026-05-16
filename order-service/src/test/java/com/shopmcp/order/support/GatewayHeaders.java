@@ -41,7 +41,7 @@ public final class GatewayHeaders {
                 .defaultHeader(UserHeaders.USER_ROLES, String.join(SEPARATOR, roles));
     }
 
-    public static Consumer<HttpHeaders> permissions(String... permissions) {
-        return headers -> headers.set(UserHeaders.USER_PERMISSIONS, String.join(SEPARATOR, permissions));
+    public static Consumer<HttpHeaders> scopes(String... scopes) {
+        return headers -> headers.set(UserHeaders.ACCESS_SCOPE, String.join(SEPARATOR, scopes));
     }
 }

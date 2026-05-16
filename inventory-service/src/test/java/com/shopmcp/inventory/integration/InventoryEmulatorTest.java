@@ -506,11 +506,11 @@ class InventoryEmulatorTest {
     }
 
     private WebTestClient asStoreOwner(String userId) {
-        return webTestClient.mutate().defaultHeaders(GatewayUser.vendor(userId, "store:manage")).build();
+        return webTestClient.mutate().defaultHeaders(GatewayUser.vendor(userId, "STORE")).build();
     }
 
     private WebTestClient asInventoryReader() {
-        return webTestClient.mutate().defaultHeaders(GatewayUser.admin(Ids.newId(), "inventory:read")).build();
+        return webTestClient.mutate().defaultHeaders(GatewayUser.admin(Ids.newId(), "ALL")).build();
     }
 
     private void assertStock(String productId, int available, int reserved) {

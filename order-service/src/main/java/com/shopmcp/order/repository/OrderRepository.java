@@ -6,6 +6,7 @@ import com.google.cloud.firestore.DocumentSnapshot;
 import com.google.cloud.firestore.Firestore;
 import com.google.cloud.firestore.Query;
 import com.google.cloud.firestore.Transaction;
+import com.shopmcp.order.config.OrderProperties;
 import com.shopmcp.order.entity.Fulfilment;
 import com.shopmcp.order.entity.Order;
 import com.shopmcp.order.entity.OrderStatus;
@@ -15,6 +16,7 @@ import com.shopmcp.order.exception.OrderNumberCollisionException;
 import com.shopmcp.order.repository.support.FirestoreReactive;
 import com.shopmcp.order.web.PageQuery;
 import java.time.Instant;
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
@@ -35,12 +37,14 @@ public class OrderRepository {
     private final Firestore firestore;
     private final OrderDocumentMapper mapper;
     private final FulfilmentDocumentMapper fulfilmentMapper;
+    private final BigDecimal lowestPayable;
 
     public OrderRepository(Firestore firestore, OrderDocumentMapper mapper,
-                           FulfilmentDocumentMapper fulfilmentMapper) {
+                           FulfilmentDocumentMapper fulfilmentMapper, OrderProperties properties) {
         this.firestore = firestore;
         this.mapper = mapper;
         this.fulfilmentMapper = fulfilmentMapper;
+        this.lowestPayable = properties.coupons().lowestPayable();
     }
 
     public Mono<Order> findById(String orderId) {
@@ -61,7 +65,8 @@ public class OrderRepository {
                             if (snapshots.getFirst().exists()) {
                                 return Mono.error(new OrderNumberCollisionException(order.getOrderNumber()));
                             }
-                            CouponRedemptions.redeem(transaction, order, snapshots.subList(1, snapshots.size()));
+                            CouponRedemptions.redeem(transaction, order, snapshots.subList(1, snapshots.size()),
+                                    lowestPayable);
                             transaction.create(orderRef, mapper.toDocument(order));
                             transaction.create(guardRef, guard);
                             writeFulfilments(transaction, order);

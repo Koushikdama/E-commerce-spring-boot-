@@ -4,8 +4,8 @@ import java.time.Duration;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 @ConfigurationProperties("shopmcp.product")
-public record ProductProperties(Duration vendorCacheTtl, int defaultLowStockThreshold, Images images,
-                                Wishlist wishlist) {
+public record ProductProperties(Duration vendorCacheTtl, long vendorCacheSize, int defaultLowStockThreshold,
+                                Images images, Wishlist wishlist) {
 
     public record Images(int maxPerProduct, long maxSizeBytes) {
     }

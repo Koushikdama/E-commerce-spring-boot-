@@ -144,7 +144,7 @@ class InventoryServiceTest {
 
     @Test
     void ownerListIsForcedToTheirStoreWhateverVendorIdIsRequested() {
-        PageQuery page = PageQuery.of(0, 20);
+        PageQuery page = new PageQuery(0, 20);
         InventoryFilter filter = new InventoryFilter(VENDOR_ID, true);
         when(inventoryItems.find(filter, InventorySort.DEFAULT, page))
                 .thenReturn(Flux.just(item(PRODUCT_A, 3, 0, 5, true)));
@@ -162,7 +162,7 @@ class InventoryServiceTest {
 
     @Test
     void staffListUsesTheRequestedVendorFilter() {
-        PageQuery page = PageQuery.of(0, 20);
+        PageQuery page = new PageQuery(0, 20);
         InventoryFilter everyStore = new InventoryFilter(null, false);
         InventoryFilter oneStore = new InventoryFilter(OTHER_VENDOR_ID, false);
         when(inventoryItems.find(everyStore, InventorySort.DEFAULT, page))

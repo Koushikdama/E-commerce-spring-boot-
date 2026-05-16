@@ -6,23 +6,29 @@ import java.util.Arrays;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
+import org.springframework.core.Ordered;
 import org.springframework.http.HttpHeaders;
-import org.springframework.security.core.context.ReactiveSecurityContextHolder;
 import org.springframework.web.server.ServerWebExchange;
 import org.springframework.web.server.WebFilter;
 import org.springframework.web.server.WebFilterChain;
 import reactor.core.publisher.Mono;
 
-public class GatewayUserFilter implements WebFilter {
+public class GatewayUserFilter implements WebFilter, Ordered {
 
+    public static final int ORDER = Ordered.HIGHEST_PRECEDENCE + 20;
     private static final String SEPARATOR = ",";
 
     @Override
     public Mono<Void> filter(ServerWebExchange exchange, WebFilterChain chain) {
         return resolve(exchange.getRequest().getHeaders())
                 .map(user -> chain.filter(exchange)
-                        .contextWrite(ReactiveSecurityContextHolder.withAuthentication(new GatewayAuthentication(user))))
+                        .contextWrite(context -> CurrentUserResolver.withUser(context, user)))
                 .orElseGet(() -> chain.filter(exchange));
+    }
+
+    @Override
+    public int getOrder() {
+        return ORDER;
     }
 
     public static Optional<CurrentUser> resolve(HttpHeaders headers) {
@@ -34,7 +40,7 @@ public class GatewayUserFilter implements WebFilter {
                 decoded(headers.getFirst(UserHeaders.USER_EMAIL)).orElse(null),
                 decoded(headers.getFirst(UserHeaders.USER_NAME)).orElse(null),
                 list(headers.getFirst(UserHeaders.USER_ROLES)),
-                list(headers.getFirst(UserHeaders.USER_PERMISSIONS))));
+                list(headers.getFirst(UserHeaders.ACCESS_SCOPE))));
     }
 
     static Set<String> list(String header) {

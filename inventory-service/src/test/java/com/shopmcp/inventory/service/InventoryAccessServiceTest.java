@@ -10,9 +10,12 @@ import static org.mockito.Mockito.when;
 
 import com.shopmcp.inventory.exception.ShopException;
 import com.shopmcp.inventory.exception.VendorNotActiveException;
+import com.shopmcp.inventory.security.AccessScope;
 import com.shopmcp.inventory.security.CurrentUser;
 import com.shopmcp.inventory.security.CurrentUserResolver;
+import java.util.Arrays;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -23,8 +26,6 @@ import reactor.test.StepVerifier;
 
 @ExtendWith(MockitoExtension.class)
 class InventoryAccessServiceTest {
-
-    private static final String INVENTORY_READ = "inventory:read";
 
     @Mock
     private CurrentUserResolver currentUserResolver;
@@ -40,8 +41,8 @@ class InventoryAccessServiceTest {
     }
 
     @Test
-    void inventoryReadSeesEveryStoreEvenWhenTheCallerAlsoOwnsOne() {
-        signedInWith(INVENTORY_READ, StorePermissions.STORE_MANAGE);
+    void fullAccessSeesEveryStoreEvenWhenTheCallerAlsoOwnsOne() {
+        signedInWith(AccessScope.ALL, AccessScope.STORE);
 
         StepVerifier.create(service.readScope())
                 .assertNext(scope -> {
@@ -55,7 +56,7 @@ class InventoryAccessServiceTest {
 
     @Test
     void storeOwnerReadsAndWritesOnlyTheirOwnStore() {
-        signedInWith(StorePermissions.STORE_MANAGE);
+        signedInWith(AccessScope.STORE);
         when(storeContextService.requireStoreId(USER_ID)).thenReturn(Mono.just(VENDOR_ID));
 
         StepVerifier.create(service.readScope())
@@ -68,15 +69,15 @@ class InventoryAccessServiceTest {
 
     @Test
     void writesNeedAnApprovedStoreEvenForStaff() {
-        signedInWith(INVENTORY_READ, StorePermissions.STORE_MANAGE);
+        signedInWith(AccessScope.ALL, AccessScope.STORE);
         when(storeContextService.requireStoreId(USER_ID)).thenReturn(Mono.error(new VendorNotActiveException()));
 
         StepVerifier.create(service.writeScope()).expectError(VendorNotActiveException.class).verify();
     }
 
     @Test
-    void callerWithoutAnInventoryPermissionIsForbidden() {
-        signedInWith(INVENTORY_READ);
+    void callerWithoutAStoreCannotWrite() {
+        signedInWith(AccessScope.ALL);
 
         StepVerifier.create(service.writeScope())
                 .expectErrorSatisfies(error -> assertThat(error).isInstanceOfSatisfying(ShopException.class,
@@ -85,8 +86,8 @@ class InventoryAccessServiceTest {
         verify(storeContextService, never()).requireStoreId(anyString());
     }
 
-    private void signedInWith(String... permissions) {
+    private void signedInWith(AccessScope... scopes) {
         when(currentUserResolver.currentUser()).thenReturn(Mono.just(new CurrentUser(USER_ID, null, null,
-                Set.of("USER"), Set.of(permissions))));
+                Set.of("USER"), Arrays.stream(scopes).map(AccessScope::name).collect(Collectors.toSet()))));
     }
 }

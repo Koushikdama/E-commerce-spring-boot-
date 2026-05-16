@@ -33,7 +33,7 @@ import reactor.test.StepVerifier;
 class StockMovementServiceTest {
 
     private static final MovementFilter NO_FILTER = new MovementFilter(null, null, null);
-    private static final PageQuery PAGE = PageQuery.of(0, 20);
+    private static final PageQuery PAGE = new PageQuery(0, 20);
 
     @Mock
     private InventoryItemRepository inventoryItems;

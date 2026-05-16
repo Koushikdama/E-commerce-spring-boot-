@@ -13,6 +13,7 @@ import com.shopmcp.order.client.dto.ReservationItemDto;
 import com.shopmcp.order.client.dto.ReservationRequest;
 import com.shopmcp.order.client.dto.UnavailableStockDto;
 import com.shopmcp.order.config.OrderProperties;
+import com.shopmcp.order.config.ResilienceProperties;
 import com.shopmcp.order.dto.request.CheckoutRequest;
 import com.shopmcp.order.dto.response.CouponPreviewResponse;
 import com.shopmcp.order.dto.response.UnavailableItemResponse;
@@ -60,7 +61,6 @@ public class CheckoutService {
     static final String CHECKOUT_REASON = "Checkout";
     static final String OUT_OF_STOCK_REASON = "OUT_OF_STOCK";
     static final String INVENTORY_UNAVAILABLE_REASON = "INVENTORY_UNAVAILABLE";
-    private static final int ORDER_NUMBER_RETRIES = 2;
     private static final Logger log = LoggerFactory.getLogger(CheckoutService.class);
 
     private final IdempotencyService idempotency;
@@ -77,6 +77,7 @@ public class CheckoutService {
     private final OrderNotifier notifier;
     private final OrderMapper orderMapper;
     private final OrderProperties properties;
+    private final int orderNumberRetries;
     private final Clock clock;
 
     public CheckoutService(IdempotencyService idempotency, CartClient cartClient, UserClient userClient,
@@ -85,7 +86,7 @@ public class CheckoutService {
                            PricingCalculator pricing,
                            OrderNumberGenerator numberGenerator, OrderRepository orderRepository,
                            OrderStateMachine stateMachine, OrderNotifier notifier, OrderMapper orderMapper,
-                           OrderProperties properties, Clock clock) {
+                           OrderProperties properties, ResilienceProperties resilience, Clock clock) {
         this.idempotency = idempotency;
         this.cartClient = cartClient;
         this.userClient = userClient;
@@ -100,6 +101,7 @@ public class CheckoutService {
         this.notifier = notifier;
         this.orderMapper = orderMapper;
         this.properties = properties;
+        this.orderNumberRetries = resilience.retry().orderNumberRetries();
         this.clock = clock;
     }
 
@@ -238,7 +240,7 @@ public class CheckoutService {
                     order.setOrderNumber(numberGenerator.next());
                     return orderRepository.insert(order);
                 })
-                .retryWhen(Retry.max(ORDER_NUMBER_RETRIES)
+                .retryWhen(Retry.max(orderNumberRetries)
                         .filter(OrderNumberCollisionException.class::isInstance)
                         .onRetryExhaustedThrow((spec, signal) -> signal.failure()));
     }

@@ -12,9 +12,10 @@ import com.shopmcp.product.exception.ValidationException;
 import com.shopmcp.product.mapper.ReviewMapper;
 import com.shopmcp.product.repository.ReviewFilter;
 import com.shopmcp.product.repository.ReviewRepository;
+import com.shopmcp.product.security.AccessScope;
 import com.shopmcp.product.security.CurrentUser;
-import com.shopmcp.product.security.Permission;
 import com.shopmcp.product.web.PageQuery;
+import com.shopmcp.product.web.Paging;
 import com.shopmcp.product.web.SortQuery;
 import java.util.function.Function;
 import org.slf4j.Logger;
@@ -29,32 +30,33 @@ public class ReviewModerationService {
     private static final String CREATED_AT = "createdAt";
     private static final String REASON = "reason";
     private static final String REASON_REQUIRED = "must not be blank when status is HIDDEN";
-    private static final String MODERATION_REQUIRED = "filter requires the " + Permission.REVIEWS_MODERATE.value()
-            + " permission";
+    private static final String MODERATION_REQUIRED = "filter is only for callers with access to all records";
     private static final Logger log = LoggerFactory.getLogger(ReviewModerationService.class);
 
     private final ReviewRepository reviewRepository;
     private final VendorContextService vendorContextService;
     private final ReviewEvents reviewEvents;
     private final TimeSource timeSource;
+    private final Paging paging;
 
     public ReviewModerationService(ReviewRepository reviewRepository, VendorContextService vendorContextService,
-                                   ReviewEvents reviewEvents, TimeSource timeSource) {
+                                   ReviewEvents reviewEvents, TimeSource timeSource, Paging paging) {
         this.reviewRepository = reviewRepository;
         this.vendorContextService = vendorContextService;
         this.reviewEvents = reviewEvents;
         this.timeSource = timeSource;
+        this.paging = paging;
     }
 
     public Mono<PageResponse<ReviewResponse>> search(CurrentUser caller,
                                                      SearchRequest<ReviewSearchFilters> request) {
         return Mono.defer(() -> {
             SortQuery.requireNewestFirst(request.sort(), CREATED_AT);
-            PageQuery page = request.pageQuery();
+            PageQuery page = paging.of(request.page(), request.size());
             ReviewSearchFilters criteria = request.filtersOr(ReviewSearchFilters.NONE);
             ReviewFilter filter = new ReviewFilter(criteria.productId(), criteria.vendorId(),
                     criteria.status().stream().findFirst().orElse(null), criteria.rating());
-            if (caller.hasPermission(Permission.REVIEWS_MODERATE)) {
+            if (caller.hasScope(AccessScope.ALL)) {
                 return search(filter, page, ReviewMapper::toFull);
             }
             if (criteria.vendorId() != null) {

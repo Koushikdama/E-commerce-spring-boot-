@@ -1,5 +1,10 @@
 package com.shopmcp.inventory.controller;
 
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.assertj.core.api.Assertions.assertThat;
+import java.util.UUID;
+import java.util.stream.IntStream;
+import static com.shopmcp.inventory.support.Fixtures.PRODUCT_B;
 import static com.shopmcp.inventory.support.Fixtures.OTHER_VENDOR_ID;
 import static com.shopmcp.inventory.support.Fixtures.PRODUCT_A;
 import static com.shopmcp.inventory.support.Fixtures.USER_ID;
@@ -35,8 +40,9 @@ import reactor.core.publisher.Mono;
 
 class InventoryControllerTest extends ControllerTestBase {
 
-    private static final String INVENTORY_READ = "inventory:read";
-    private static final String STORE_MANAGE = "store:manage";
+    private static final String ALL = "ALL";
+    private static final String STORE = "STORE";
+    private static final String UNKNOWN = "OTHER";
     private static final InventoryResponse RESPONSE = new InventoryResponse(PRODUCT_A, VENDOR_ID, 28, 0, 5, false,
             Fixtures.NOW);
     private static final InventoryScope ALL_STORES = InventoryScope.allStores(USER_ID);
@@ -51,7 +57,7 @@ class InventoryControllerTest extends ControllerTestBase {
         webTestClient.post().uri("/api/inventory/search")
                 .bodyValue(Map.of())
                 .header(InternalHeaders.USER_ID, " ")
-                .header(InternalHeaders.USER_PERMISSIONS, INVENTORY_READ)
+                .header(InternalHeaders.ACCESS_SCOPE, ALL)
                 .exchange()
                 .expectStatus().isUnauthorized()
                 .expectBody().jsonPath("$.code").isEqualTo("UNAUTHORIZED");
@@ -60,17 +66,17 @@ class InventoryControllerTest extends ControllerTestBase {
     }
 
     @Test
-    void permissionsHeaderDecidesBetweenForbiddenAndOk() {
+    void scopeHeaderDecidesBetweenForbiddenAndOk() {
         when(inventoryService.get(ALL_STORES, PRODUCT_A)).thenReturn(Mono.just(RESPONSE));
 
         through("").get().uri("/api/inventory/{id}", PRODUCT_A)
                 .exchange()
                 .expectStatus().isForbidden()
                 .expectBody().jsonPath("$.code").isEqualTo("FORBIDDEN");
-        through("orders:read").get().uri("/api/inventory/{id}", PRODUCT_A)
+        through(UNKNOWN).get().uri("/api/inventory/{id}", PRODUCT_A)
                 .exchange()
                 .expectStatus().isForbidden();
-        through(INVENTORY_READ).get().uri("/api/inventory/{id}", PRODUCT_A)
+        through(ALL).get().uri("/api/inventory/{id}", PRODUCT_A)
                 .exchange()
                 .expectStatus().isOk()
                 .expectBody().jsonPath("$.productId").isEqualTo(PRODUCT_A);
@@ -80,8 +86,8 @@ class InventoryControllerTest extends ControllerTestBase {
 
     @Test
     void staffListsEveryStoreWithTheOverviewFilters() {
-        when(inventoryService.list(ALL_STORES, VENDOR_ID, true, InventorySort.DEFAULT, PageQuery.of(1, 10)))
-                .thenReturn(Mono.just(PageResponse.of(List.of(RESPONSE), PageQuery.of(1, 10), 1)));
+        when(inventoryService.list(ALL_STORES, VENDOR_ID, true, InventorySort.DEFAULT, new PageQuery(1, 10)))
+                .thenReturn(Mono.just(PageResponse.of(List.of(RESPONSE), new PageQuery(1, 10), 1)));
 
         asStaff().post().uri("/api/inventory/search")
                 .bodyValue(Map.of("page", 1, "size", 10,
@@ -98,8 +104,8 @@ class InventoryControllerTest extends ControllerTestBase {
     @Test
     void ownerListIsScopedToTheirStoreAndValidatesSortAndSize() {
         when(storeContextService.requireStoreId(USER_ID)).thenReturn(Mono.just(VENDOR_ID));
-        when(inventoryService.list(OWN_STORE, null, true, InventorySort.DEFAULT, PageQuery.of(0, 20)))
-                .thenReturn(Mono.just(PageResponse.of(List.of(RESPONSE), PageQuery.of(0, 20), 1)));
+        when(inventoryService.list(OWN_STORE, null, true, InventorySort.DEFAULT, new PageQuery(0, 20)))
+                .thenReturn(Mono.just(PageResponse.of(List.of(RESPONSE), new PageQuery(0, 20), 1)));
 
         asOwner().post().uri("/api/inventory/search")
                 .bodyValue(Map.of("filters", Map.of("lowStockOnly", true)))
@@ -122,10 +128,10 @@ class InventoryControllerTest extends ControllerTestBase {
     }
 
     @Test
-    void callerHoldingBothPermissionsReadsEveryStore() {
+    void callerHoldingBothScopesReadsEveryStore() {
         when(inventoryService.get(ALL_STORES, PRODUCT_A)).thenReturn(Mono.just(RESPONSE));
 
-        through(INVENTORY_READ + "," + STORE_MANAGE).get().uri("/api/inventory/{id}", PRODUCT_A)
+        through(ALL + "," + STORE).get().uri("/api/inventory/{id}", PRODUCT_A)
                 .exchange()
                 .expectStatus().isOk()
                 .expectBody().jsonPath("$.productId").isEqualTo(PRODUCT_A);
@@ -223,7 +229,7 @@ class InventoryControllerTest extends ControllerTestBase {
         when(storeContextService.requireStoreId(USER_ID)).thenReturn(Mono.just(VENDOR_ID));
         when(inventoryService.updateThreshold(eq(VENDOR_ID), eq(PRODUCT_A), any())).thenReturn(Mono.just(RESPONSE));
 
-        through(INVENTORY_READ + "," + STORE_MANAGE).patch()
+        through(ALL + "," + STORE).patch()
                 .uri("/api/inventory/{id}/threshold", PRODUCT_A)
                 .bodyValue(Map.of("lowStockThreshold", 7))
                 .exchange()
@@ -259,8 +265,8 @@ class InventoryControllerTest extends ControllerTestBase {
         when(storeContextService.requireStoreId(USER_ID)).thenReturn(Mono.just(VENDOR_ID));
         MovementFilter filter = new MovementFilter(List.of(StockMovementType.RESERVE),
                 Instant.parse("2026-10-01T00:00:00Z"), Instant.parse("2026-10-15T00:00:00Z"));
-        when(stockMovementService.find(OWN_STORE, PRODUCT_A, filter, PageQuery.of(0, 20)))
-                .thenReturn(Mono.just(PageResponse.of(List.of(), PageQuery.of(0, 20), 0)));
+        when(stockMovementService.find(OWN_STORE, PRODUCT_A, filter, new PageQuery(0, 20)))
+                .thenReturn(Mono.just(PageResponse.of(List.of(), new PageQuery(0, 20), 0)));
 
         asOwner().post().uri("/api/inventory/{id}/movements/search", PRODUCT_A)
                 .bodyValue(Map.of("sort", List.of(Map.of("field", "createdAt", "direction", "DESC")),
@@ -282,7 +288,7 @@ class InventoryControllerTest extends ControllerTestBase {
                     .expectStatus().isEqualTo(HttpStatus.BAD_REQUEST)
                     .expectBody().jsonPath("$.code").isEqualTo("VALIDATION_FAILED");
         }
-        verify(stockMovementService).find(OWN_STORE, PRODUCT_A, filter, PageQuery.of(0, 20));
+        verify(stockMovementService).find(OWN_STORE, PRODUCT_A, filter, new PageQuery(0, 20));
     }
 
     @Test
@@ -298,14 +304,81 @@ class InventoryControllerTest extends ControllerTestBase {
     }
 
     private WebTestClient asStaff() {
-        return webTestClient.mutate().defaultHeaders(GatewayUser.staff(USER_ID, INVENTORY_READ)).build();
+        return webTestClient.mutate().defaultHeaders(GatewayUser.staff(USER_ID, ALL)).build();
     }
 
     private WebTestClient asOwner() {
-        return through(STORE_MANAGE);
+        return through(STORE);
     }
 
-    private WebTestClient through(String permissions) {
-        return webTestClient.mutate().defaultHeaders(GatewayUser.vendor(USER_ID, permissions)).build();
+    private WebTestClient through(String scopes) {
+        return webTestClient.mutate().defaultHeaders(GatewayUser.vendor(USER_ID, scopes)).build();
+    }
+
+    @Test
+    void bulkRestockReportsEveryRowAndKeepsGoingAfterAFailure() {
+        when(storeContextService.requireStoreId(USER_ID)).thenReturn(Mono.just(VENDOR_ID));
+        when(inventoryService.restock(eq(VENDOR_ID), eq(PRODUCT_A), any(RestockRequest.class), eq(USER_ID)))
+                .thenReturn(Mono.just(RESPONSE));
+        when(inventoryService.restock(eq(VENDOR_ID), eq(PRODUCT_B), any(RestockRequest.class), eq(USER_ID)))
+                .thenReturn(Mono.error(new InventoryNotFoundException(PRODUCT_B)));
+
+        asOwner().post().uri("/api/inventory/bulk/restock")
+                .bodyValue(Map.of("items", List.of(Map.of("productId", PRODUCT_A, "quantity", 3),
+                        Map.of("productId", PRODUCT_B, "quantity", 4))))
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.total").isEqualTo(2)
+                .jsonPath("$.succeeded").isEqualTo(1)
+                .jsonPath("$.failed").isEqualTo(1)
+                .jsonPath("$.results[0].status").isEqualTo("OK")
+                .jsonPath("$.results[0].availableQuantity").isEqualTo(28)
+                .jsonPath("$.results[1].status").isEqualTo("FAILED")
+                .jsonPath("$.results[1].code").isEqualTo("INVENTORY_NOT_FOUND");
+    }
+
+    @Test
+    void bulkRestockRejectsBadRowsDuplicatesTooManyRowsAndOtherRoles() {
+        when(storeContextService.requireStoreId(USER_ID)).thenReturn(Mono.just(VENDOR_ID));
+        List<Map<String, Object>> tooMany = IntStream.range(0, 101)
+                .mapToObj(row -> Map.<String, Object>of("productId", UUID.randomUUID().toString(), "quantity", 1))
+                .toList();
+        List<Object> bodies = List.of(Map.of("items", List.of()),
+                Map.of("items", List.of(Map.of("productId", PRODUCT_A, "quantity", 0))),
+                Map.of("items", List.of(Map.of("productId", "nope", "quantity", 1))),
+                Map.of("items", List.of(Map.of("productId", PRODUCT_A, "quantity", 1),
+                        Map.of("productId", PRODUCT_A, "quantity", 2))),
+                Map.of("items", tooMany));
+
+        bodies.forEach(body -> asOwner().post().uri("/api/inventory/bulk/restock")
+                .bodyValue(body)
+                .exchange()
+                .expectStatus().isBadRequest()
+                .expectBody().jsonPath("$.code").isEqualTo("VALIDATION_FAILED"));
+        through(ALL).post().uri("/api/inventory/bulk/restock")
+                .bodyValue(Map.of("items", List.of(Map.of("productId", PRODUCT_A, "quantity", 1))))
+                .exchange()
+                .expectStatus().isForbidden();
+        verifyNoInteractions(inventoryService);
+    }
+
+    @Test
+    void exportReturnsTheSearchRowsAsCsvForTheCallersScope() {
+        when(storeContextService.requireStoreId(USER_ID)).thenReturn(Mono.just(VENDOR_ID));
+        when(inventoryService.list(any(), any(), anyBoolean(), any(), any()))
+                .thenReturn(Mono.just(PageResponse.of(List.of(RESPONSE), 0, 100, 1)));
+
+        asOwner().post().uri("/api/inventory/export")
+                .bodyValue(Map.of("filters", Map.of("lowStockOnly", true)))
+                .exchange()
+                .expectStatus().isOk()
+                .expectHeader().contentTypeCompatibleWith("text/csv")
+                .expectHeader().valueEquals("X-Export-Truncated", "false")
+                .expectBody(String.class).value(csv -> assertThat(csv)
+                        .startsWith("productId,vendorId,availableQuantity,")
+                        .contains(PRODUCT_A + "," + VENDOR_ID + ",28,"));
+        verify(inventoryService).list(eq(InventoryScope.ownStore(USER_ID, VENDOR_ID)), any(), eq(true), any(), any());
+        through(UNKNOWN).post().uri("/api/inventory/export").exchange().expectStatus().isForbidden();
     }
 }

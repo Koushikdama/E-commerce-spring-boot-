@@ -1,18 +1,20 @@
 package com.shopmcp.product.config;
 
+import jakarta.validation.constraints.NotNull;
 import java.time.Duration;
 import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.validation.annotation.Validated;
 
+@Validated
 @ConfigurationProperties("shopmcp.downstream")
-public record DownstreamProperties(Duration inventoryCreateTimeout, Duration defaultTimeout) {
-
-    private static final Duration RESPONSE_MARGIN = Duration.ofSeconds(1);
+public record DownstreamProperties(@NotNull Duration inventoryCreateTimeout, @NotNull Duration defaultTimeout,
+                                   @NotNull Duration responseMargin) {
 
     public Duration inventoryResponseTimeout() {
-        return inventoryCreateTimeout.plus(RESPONSE_MARGIN);
+        return inventoryCreateTimeout.plus(responseMargin);
     }
 
     public Duration defaultResponseTimeout() {
-        return defaultTimeout.plus(RESPONSE_MARGIN);
+        return defaultTimeout.plus(responseMargin);
     }
 }

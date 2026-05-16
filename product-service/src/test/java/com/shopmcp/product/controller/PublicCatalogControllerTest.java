@@ -40,7 +40,8 @@ import reactor.core.publisher.Mono;
 
 class PublicCatalogControllerTest extends ControllerTestSupport {
 
-    private static final String STORE_MANAGE = "store:manage";
+    private static final String STORE = "STORE";
+    private static final String ALL = "ALL";
 
     @Test
     void categoryTreeIsPublic() {
@@ -77,7 +78,7 @@ class PublicCatalogControllerTest extends ControllerTestSupport {
 
     @Test
     void searchBindsCriteria() {
-        PageQuery pageQuery = PageQuery.of(0, 20);
+        PageQuery pageQuery = new PageQuery(0, 20);
         when(productQueryService.search(any(), any())).thenReturn(Mono.just(PageResponse.of(
                 List.of(ProductMapper.toSummary(TestData.product(PRODUCT_ID, VENDOR_A, AUDIO), null, null, null)),
                 pageQuery, 1)));
@@ -103,12 +104,12 @@ class PublicCatalogControllerTest extends ControllerTestSupport {
         Product hidden = TestData.product(PRODUCT_ID, VENDOR_A, AUDIO).withStatus(ProductStatus.INACTIVE,
                 TestData.NOW);
         when(productQueryService.search(any(), eq(CatalogViewer.everything()))).thenReturn(Mono.just(PageResponse.of(
-                List.of(ProductMapper.toFullSummary(hidden, null, null, null)), PageQuery.of(0, 20), 1)));
+                List.of(ProductMapper.toFullSummary(hidden, null, null, null)), new PageQuery(0, 20), 1)));
 
-        webTestClient.post().uri("/api/products/search")
+        webTestClient.mutateWith(asStaff()).post().uri("/api/products/search")
                 .bodyValue(Map.of("sort", List.of(Map.of("field", "updatedAt", "direction", "DESC")),
                         "filters", Map.of("status", List.of("INACTIVE"), "vendorId", VENDOR_A)))
-                .headers(gateway("products:read"))
+                .headers(gateway(ALL))
                 .exchange()
                 .expectStatus().isOk()
                 .expectBody()
@@ -131,7 +132,7 @@ class PublicCatalogControllerTest extends ControllerTestSupport {
         webTestClient.mutateWith(asVendor(USER_A))
                 .post().uri("/api/products/search")
                 .bodyValue(Map.of())
-                .headers(gateway("categories:manage", STORE_MANAGE))
+                .headers(gateway(STORE))
                 .exchange()
                 .expectStatus().isOk();
         verify(productQueryService).search(any(), eq(CatalogViewer.owner(VENDOR_A)));
@@ -146,7 +147,7 @@ class PublicCatalogControllerTest extends ControllerTestSupport {
         webTestClient.mutateWith(asVendor(USER_A))
                 .post().uri("/api/products/search")
                 .bodyValue(Map.of())
-                .headers(gateway(STORE_MANAGE))
+                .headers(gateway(STORE))
                 .exchange()
                 .expectStatus().isOk();
         verify(productQueryService).search(any(), eq(CatalogViewer.publicOnly()));
@@ -174,7 +175,7 @@ class PublicCatalogControllerTest extends ControllerTestSupport {
                 .exchange()
                 .expectStatus().isUnauthorized();
         webTestClient.mutateWith(asStaff()).post().uri("/api/products/search")
-                .headers(gateway("products:read"))
+                .headers(gateway(ALL))
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue("{\"filters\":{\"scope\":\"MY_STORE\"}}")
                 .exchange()
@@ -203,7 +204,7 @@ class PublicCatalogControllerTest extends ControllerTestSupport {
 
     @Test
     void searchBodyIsValidated() {
-        for (String body : List.of("{\"size\":101}", "{\"filters\":{\"vendorId\":\"x\"}}",
+        for (String body : List.of("{\"size\":0}", "{\"filters\":{\"vendorId\":\"x\"}}",
                 "{\"filters\":{\"minPrice\":9,\"maxPrice\":1}}",
                 "{\"sort\":[{\"field\":\"price\"},{\"field\":\"createdAt\"}]}")) {
             webTestClient.post().uri("/api/products/search")
@@ -225,7 +226,7 @@ class PublicCatalogControllerTest extends ControllerTestSupport {
                 .post().uri("/api/products/search")
                 .bodyValue(Map.of("sort", List.of(Map.of("field", "updatedAt", "direction", "DESC")),
                         "filters", Map.of("vendorId", VENDOR_A, "status", List.of("INACTIVE"))))
-                .headers(gateway(STORE_MANAGE))
+                .headers(gateway(STORE))
                 .exchange()
                 .expectStatus().isOk();
         verify(productQueryService).search(argThat(request -> VENDOR_A.equals(request.filters().vendorId())
@@ -241,7 +242,7 @@ class PublicCatalogControllerTest extends ControllerTestSupport {
         webTestClient.mutateWith(asVendor(USER_A))
                 .post().uri("/api/products/search")
                 .bodyValue(Map.of("filters", Map.of("vendorId", VENDOR_A)))
-                .headers(gateway(STORE_MANAGE))
+                .headers(gateway(STORE))
                 .exchange()
                 .expectStatus().isOk();
         verify(productQueryService).search(any(), eq(CatalogViewer.publicOnly()));
@@ -258,7 +259,7 @@ class PublicCatalogControllerTest extends ControllerTestSupport {
 
         webTestClient.mutateWith(asVendor(USER_A))
                 .get().uri("/api/products/{id}", PRODUCT_ID)
-                .headers(gateway(STORE_MANAGE))
+                .headers(gateway(STORE))
                 .exchange()
                 .expectStatus().isOk()
                 .expectBody()
@@ -271,7 +272,7 @@ class PublicCatalogControllerTest extends ControllerTestSupport {
 
         webTestClient.post().uri("/api/products/search")
                 .bodyValue(Map.of("filters", Map.of("vendorId", VENDOR_A)))
-                .headers(gateway(STORE_MANAGE))
+                .headers(gateway(STORE))
                 .exchange()
                 .expectStatus().isOk();
         verify(productQueryService).search(any(), eq(CatalogViewer.publicOnly()));
@@ -300,8 +301,8 @@ class PublicCatalogControllerTest extends ControllerTestSupport {
         when(productQueryService.findById(PRODUCT_ID, CatalogViewer.everything())).thenReturn(Mono.just(
                 ProductMapper.toFullDetail(hidden, null, List.of(), null, AvailabilityResponse.unknown())));
 
-        webTestClient.get().uri("/api/products/{id}", PRODUCT_ID)
-                .headers(gateway("products:read"))
+        webTestClient.mutateWith(asStaff()).get().uri("/api/products/{id}", PRODUCT_ID)
+                .headers(gateway(ALL))
                 .exchange()
                 .expectStatus().isOk()
                 .expectBody()
@@ -322,7 +323,7 @@ class PublicCatalogControllerTest extends ControllerTestSupport {
 
     @Test
     void oversizedPageIsRejected() {
-        webTestClient.post().uri("/api/products/search")
+        webTestClient.post().uri("/api/products/{productId}/reviews/search", PRODUCT_ID)
                 .bodyValue(Map.of("size", 101))
                 .exchange()
                 .expectStatus().isBadRequest()
@@ -343,6 +344,6 @@ class PublicCatalogControllerTest extends ControllerTestSupport {
     }
 
     private static PageResponse<ProductSummaryResponse> emptyPage() {
-        return PageResponse.of(List.of(), PageQuery.of(0, 20), 0);
+        return PageResponse.of(List.of(), new PageQuery(0, 20), 0);
     }
 }

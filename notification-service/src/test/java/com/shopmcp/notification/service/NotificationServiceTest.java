@@ -36,7 +36,7 @@ class NotificationServiceTest {
 
     @Test
     void listCombinesPageAndTotal() {
-        PageQuery pageQuery = PageQuery.of(1, 2);
+        PageQuery pageQuery = new PageQuery(1, 2);
         when(repository.findInbox(USER_ID, true, 2, 2)).thenReturn(Flux.just(notification(false)));
         when(repository.countInbox(USER_ID, true)).thenReturn(Mono.just(3L));
 

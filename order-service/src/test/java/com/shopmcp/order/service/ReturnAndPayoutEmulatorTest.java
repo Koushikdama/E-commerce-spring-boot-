@@ -89,8 +89,7 @@ class ReturnAndPayoutEmulatorTest {
     private final CurrentUser customer = TestData.user(customerId);
     private final CurrentUser ownerA = TestData.vendorUser(Ids.newId());
     private final CurrentUser ownerB = TestData.vendorUser(Ids.newId());
-    private final CurrentUser admin = TestData.staff("orders:manage", "orders:read", "payouts:read",
-            "payouts:manage");
+    private final CurrentUser admin = TestData.staff("ALL");
     private final MutableClock clock = new MutableClock(TestData.NOW);
     private final PaymentClient paymentClient = mock(PaymentClient.class);
     private final InventoryClient inventoryClient = mock(InventoryClient.class);
@@ -104,7 +103,8 @@ class ReturnAndPayoutEmulatorTest {
     @BeforeAll
     static void connect() {
         firestore = EmulatorFirestore.create();
-        orders = new OrderRepository(firestore, new OrderDocumentMapper(), new FulfilmentDocumentMapper());
+        orders = new OrderRepository(firestore, new OrderDocumentMapper(), new FulfilmentDocumentMapper(),
+                TestData.orderProperties());
         payouts = new PayoutRepository(firestore);
         returnRepository = new ReturnRepository(firestore, orders);
     }
@@ -192,18 +192,18 @@ class ReturnAndPayoutEmulatorTest {
         StepVerifier.create(returns.accept(customer, id, ACCEPT)).expectError(ReturnNotFoundException.class).verify();
         StepVerifier.create(returns.cancel(ownerA, id)).expectError(ReturnNotFoundException.class).verify();
         CurrentUser customerWhoIsAdmin = new CurrentUser(customerId, "a@example.com", "A", Set.of("ADMIN"),
-                Set.of("orders:manage"));
+                Set.of("ALL"));
         StepVerifier.create(returns.accept(customerWhoIsAdmin, id, ACCEPT))
                 .expectError(OwnReturnDecisionException.class).verify();
-        StepVerifier.create(returns.list(customer, ReturnScope.ALL, null, List.of(), PageQuery.of(0, 20)))
+        StepVerifier.create(returns.list(customer, ReturnScope.ALL, null, List.of(), new PageQuery(0, 20)))
                 .expectErrorSatisfies(error -> assertThat(((ShopException) error).getCode()).isEqualTo("FORBIDDEN"))
                 .verify();
         assertThat(returns.get(ownerA, id).block().userId()).isNull();
         assertThat(returns.get(admin, id).block().userId()).isEqualTo(customerId);
         assertThat(returns.list(ownerA, ReturnScope.MY_STORE, null, List.of(ReturnStatus.REQUESTED),
-                        PageQuery.of(0, 20))
+                        new PageQuery(0, 20))
                 .block().totalElements()).isEqualTo(1);
-        assertThat(returns.list(ownerB, ReturnScope.MY_STORE, null, List.of(), PageQuery.of(0, 20))
+        assertThat(returns.list(ownerB, ReturnScope.MY_STORE, null, List.of(), new PageQuery(0, 20))
                 .block().totalElements()).isZero();
         assertThat(returns.accept(admin, id, ACCEPT).block().status()).isEqualTo(ReturnStatus.COMPLETED);
         verify(paymentClient).refund(anyString(), any());
@@ -292,14 +292,14 @@ class ReturnAndPayoutEmulatorTest {
 
         assertThat(payoutService.get(ownerA, payoutId).block().paidBy()).isNull();
         StepVerifier.create(payoutService.get(ownerB, payoutId)).expectError(PayoutNotFoundException.class).verify();
-        StepVerifier.create(payoutService.payouts(ownerA, storeB, PageQuery.of(0, 20)))
+        StepVerifier.create(payoutService.payouts(ownerA, storeB, new PageQuery(0, 20)))
                 .expectError(ValidationException.class).verify();
-        assertThat(payoutService.earnings(ownerA, null, List.of(EarningStatus.PAID), PageQuery.of(0, 20))
+        assertThat(payoutService.earnings(ownerA, null, List.of(EarningStatus.PAID), new PageQuery(0, 20))
                 .block().content()).singleElement()
                 .satisfies(earning -> assertThat(earning.payoutId()).isEqualTo(payoutId));
         when(vendorClient.findByIds(any())).thenReturn(Mono.just(List.of(
                 new VendorSummaryDto(storeA, ownerA.userId(), "Store A", "APPROVED"))));
-        assertThat(payoutService.balances(PageQuery.of(0, 100)).block().content())
+        assertThat(payoutService.balances(new PageQuery(0, 100)).block().content())
                 .anySatisfy(balance -> assertThat(balance.storeName()).isEqualTo("Store A"));
     }
 

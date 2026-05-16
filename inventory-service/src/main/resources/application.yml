@@ -9,6 +9,24 @@ spring:
     default-property-inclusion: non_null
 
 shopmcp:
+  export:
+    max-rows: 2000
+    page-size: 100
+  resilience:
+    default-timeout: 2s
+    connect-timeout: 1s
+    response-timeout: 3s
+    retry-after: 30s
+    retry:
+      max-retries: 2
+      first-backoff: 200ms
+    circuit-breaker:
+      failure-rate-threshold: 50
+      sliding-window-size: 20
+      open-state-duration: 30s
+  paging:
+    default-size: 20
+    max-size: 100
   firebase:
     project-id: inventory-service-e95ae
     credentials-path: secrets/inventory-service.json
@@ -18,6 +36,9 @@ shopmcp:
     product-service: http://localhost:8083
   inventory:
     max-stock-per-product: 1000000
+    bulk:
+      max-items: 100
+      concurrency: 10
     default-low-stock-threshold: 5
     reservation:
       default-ttl-minutes: 15

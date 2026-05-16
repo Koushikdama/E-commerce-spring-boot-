@@ -7,6 +7,7 @@ import com.shopmcp.product.dto.response.WishlistItemResponse;
 import com.shopmcp.product.security.CurrentUserResolver;
 import com.shopmcp.product.service.WishlistService;
 import com.shopmcp.product.web.PageQuery;
+import com.shopmcp.product.web.Paging;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -33,10 +34,13 @@ public class WishlistController {
 
     private final WishlistService wishlistService;
     private final CurrentUserResolver currentUserResolver;
+    private final Paging paging;
 
-    public WishlistController(WishlistService wishlistService, CurrentUserResolver currentUserResolver) {
+    public WishlistController(WishlistService wishlistService, CurrentUserResolver currentUserResolver,
+                              Paging paging) {
         this.wishlistService = wishlistService;
         this.currentUserResolver = currentUserResolver;
+        this.paging = paging;
     }
 
     @PostMapping("/search")
@@ -44,7 +48,8 @@ public class WishlistController {
             description = "Newest first. A product no longer for sale keeps its name only, with available false.")
     public Mono<PageResponse<WishlistItemResponse>> search(
             @Valid @RequestBody(required = false) PageRequest body) {
-        PageQuery pageQuery = PageRequest.toQuery(body);
+        PageRequest request = PageRequest.orEmpty(body);
+        PageQuery pageQuery = paging.of(request.page(), request.size());
         return currentUserResolver.currentUser().flatMap(user -> wishlistService.list(user, pageQuery));
     }
 

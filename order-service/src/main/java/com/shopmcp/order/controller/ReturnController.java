@@ -13,6 +13,7 @@ import com.shopmcp.order.security.CurrentUserResolver;
 import com.shopmcp.order.service.ReturnScope;
 import com.shopmcp.order.service.ReturnService;
 import com.shopmcp.order.web.PageQuery;
+import com.shopmcp.order.web.Paging;
 import com.shopmcp.order.web.SortQuery;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
@@ -38,10 +39,13 @@ public class ReturnController {
 
     private final CurrentUserResolver currentUserResolver;
     private final ReturnService returnService;
+    private final Paging paging;
 
-    public ReturnController(CurrentUserResolver currentUserResolver, ReturnService returnService) {
+    public ReturnController(CurrentUserResolver currentUserResolver, ReturnService returnService,
+                            Paging paging) {
         this.currentUserResolver = currentUserResolver;
         this.returnService = returnService;
+        this.paging = paging;
     }
 
     @PostMapping
@@ -64,7 +68,7 @@ public class ReturnController {
             throw new ValidationException("filters.vendorId", "can only be used with scope ALL", filters.vendorId());
         }
         SortQuery.requireNewestFirst(request.sort(), "requestedAt");
-        PageQuery page = request.pageQuery();
+        PageQuery page = paging.of(request.page(), request.size());
         return currentUserResolver.currentUser()
                 .flatMap(user -> returnService.list(user, filters.scope(), filters.vendorId(), filters.status(),
                         page));

@@ -8,8 +8,35 @@ spring:
     name: notification-service
   jackson:
     default-property-inclusion: non_null
+  mail:
+    host: smtp.gmail.com
+    port: 587
+    username: damakoushik969@gmail.com
+    password: ""
+    properties:
+      mail.smtp.auth: true
+      mail.smtp.starttls.enable: true
+      mail.smtp.starttls.required: true
+      mail.smtp.connectiontimeout: 5000
+      mail.smtp.timeout: 10000
+      mail.smtp.writetimeout: 10000
 
 shopmcp:
+  resilience:
+    default-timeout: 2s
+    connect-timeout: 1s
+    response-timeout: 3s
+    retry-after: 30s
+    retry:
+      max-retries: 2
+      first-backoff: 200ms
+    circuit-breaker:
+      failure-rate-threshold: 50
+      sliding-window-size: 20
+      open-state-duration: 30s
+  paging:
+    default-size: 20
+    max-size: 100
   firebase:
     project-id: notification-service-dbbde
     credentials-path: secrets/notification-service.json
@@ -19,6 +46,7 @@ shopmcp:
   notification:
     processing-timeout: 30s
     email-concurrency: 4
+    max-error-length: 500
     retention:
       cron: "0 0 3 * * *"
       zone: Asia/Kolkata
@@ -34,8 +62,12 @@ shopmcp:
     sender: mock
     from: ShopMCP <damakoushik969@gmail.com>
     preview-length: 200
+    send-timeout: 20s
 
 management:
+  health:
+    mail:
+      enabled: false
   endpoints:
     web:
       exposure:

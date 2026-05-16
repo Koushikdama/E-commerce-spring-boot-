@@ -49,10 +49,10 @@ class InventoryClientTest {
     @BeforeEach
     void setUp() {
         server.resetAll();
-        client = new InventoryClient(new InternalWebClientFactory(WebClient.builder()),
+        client = new InventoryClient(new InternalWebClientFactory(WebClient.builder(), TestResilience.PROPERTIES),
                 new ServiceUrls(server.baseUrl(), server.baseUrl(), server.baseUrl(),
-                        server.baseUrl()), new DownstreamGuard(),
-                new DownstreamProperties(Duration.ofSeconds(1), Duration.ofSeconds(1)));
+                        server.baseUrl()), TestResilience.guard(),
+                new DownstreamProperties(Duration.ofSeconds(1), Duration.ofSeconds(1), Duration.ofSeconds(1)));
     }
 
     @Test

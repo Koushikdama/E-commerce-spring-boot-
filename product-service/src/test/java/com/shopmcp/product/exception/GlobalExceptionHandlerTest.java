@@ -8,16 +8,12 @@ import jakarta.validation.constraints.Pattern;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
-import org.springframework.boot.security.autoconfigure.ReactiveUserDetailsServiceAutoConfiguration;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webtestclient.autoconfigure.AutoConfigureWebTestClient;
-import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
-import org.springframework.security.config.web.server.ServerHttpSecurity;
-import org.springframework.security.web.server.SecurityWebFilterChain;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -139,16 +135,9 @@ class GlobalExceptionHandlerTest {
     }
 
     @Configuration(proxyBeanMethods = false)
-    @EnableAutoConfiguration(exclude = ReactiveUserDetailsServiceAutoConfiguration.class)
+    @EnableAutoConfiguration
     @Import({WebSupportConfig.class, TestApplication.SampleController.class})
     static class TestApplication {
-
-        @Bean
-        SecurityWebFilterChain testSecurity(ServerHttpSecurity http) {
-            return http.csrf(ServerHttpSecurity.CsrfSpec::disable)
-                    .authorizeExchange(exchange -> exchange.anyExchange().permitAll())
-                    .build();
-        }
 
         record SampleRequest(@NotBlank String name, @Min(1) int quantity) {
         }

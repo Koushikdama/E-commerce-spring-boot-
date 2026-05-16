@@ -16,23 +16,23 @@ public final class GatewayUser {
     private GatewayUser() {
     }
 
-    public static Consumer<HttpHeaders> vendor(String userId, String permissions) {
-        return headers(userId, VENDOR_ROLES, permissions);
+    public static Consumer<HttpHeaders> vendor(String userId, String scopes) {
+        return headers(userId, VENDOR_ROLES, scopes);
     }
 
-    public static Consumer<HttpHeaders> staff(String userId, String permissions) {
-        return headers(userId, STAFF_ROLES, permissions);
+    public static Consumer<HttpHeaders> staff(String userId, String scopes) {
+        return headers(userId, STAFF_ROLES, scopes);
     }
 
-    public static Consumer<HttpHeaders> admin(String userId, String permissions) {
-        return headers(userId, ADMIN_ROLES, permissions);
+    public static Consumer<HttpHeaders> admin(String userId, String scopes) {
+        return headers(userId, ADMIN_ROLES, scopes);
     }
 
-    public static Consumer<HttpHeaders> headers(String userId, List<String> roles, String permissions) {
+    public static Consumer<HttpHeaders> headers(String userId, List<String> roles, String scopes) {
         return headers -> {
             headers.set(InternalHeaders.USER_ID, userId);
             headers.set(InternalHeaders.USER_ROLES, String.join(",", roles));
-            headers.set(InternalHeaders.USER_PERMISSIONS, permissions);
+            headers.set(InternalHeaders.ACCESS_SCOPE, scopes);
         };
     }
 

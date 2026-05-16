@@ -31,7 +31,7 @@ class WishlistRepositoryEmulatorTest {
 
     private static final String PROJECT_ID = "demo-wishlist-repository";
     private static final Duration TIMEOUT = Duration.ofSeconds(20);
-    private static final PageQuery FIRST_PAGE = PageQuery.of(0, 20);
+    private static final PageQuery FIRST_PAGE = new PageQuery(0, 20);
     private static Firestore firestore;
 
     private final WishlistRepository wishlist = new WishlistRepository(firestore);

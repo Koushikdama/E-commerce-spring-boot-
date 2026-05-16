@@ -5,13 +5,15 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.shopmcp.notification.client.email.EmailMessage;
 import com.shopmcp.notification.config.EmailProperties;
 import com.shopmcp.notification.entity.NotificationType;
+import java.time.Duration;
 import java.util.Arrays;
 import org.junit.jupiter.api.Test;
 
 class NotificationTemplateRegistryTest {
 
     private final NotificationTemplateRegistry registry = new NotificationTemplateRegistry(
-            new EmailProperties("mock", "ShopMCP <no-reply@shopmcp.dev>", 200));
+            new EmailProperties("mock", "ShopMCP <no-reply@shopmcp.dev>", 200,
+                Duration.ofSeconds(5)));
 
     @Test
     void everyTypeHasDefaultContent() {

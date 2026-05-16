@@ -12,13 +12,17 @@ import com.shopmcp.order.dto.response.PageResponse;
 import com.shopmcp.order.dto.response.PayoutResponse;
 import com.shopmcp.order.security.CurrentUserResolver;
 import com.shopmcp.order.service.PayoutService;
+import com.shopmcp.order.web.CsvExporter;
+import com.shopmcp.order.web.CsvTable;
 import com.shopmcp.order.web.PageQuery;
+import com.shopmcp.order.web.Paging;
 import com.shopmcp.order.web.SortQuery;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -35,13 +39,46 @@ import reactor.core.publisher.Mono;
 public class PayoutController {
 
     private static final String CREATED_AT = "createdAt";
+    private static final CsvTable<PayoutResponse> PAYOUTS_CSV = CsvTable.<PayoutResponse>create()
+            .column("payoutId", PayoutResponse::id)
+            .column("vendorId", PayoutResponse::vendorId)
+            .column("amount", PayoutResponse::amount)
+            .column("gross", PayoutResponse::gross)
+            .column("commission", PayoutResponse::commission)
+            .column("currency", PayoutResponse::currency)
+            .column("earningCount", PayoutResponse::earningCount)
+            .column("reference", PayoutResponse::reference)
+            .column("note", PayoutResponse::note)
+            .column("paidBy", PayoutResponse::paidBy)
+            .column("createdAt", PayoutResponse::createdAt);
+    private static final CsvTable<EarningResponse> EARNINGS_CSV = CsvTable.<EarningResponse>create()
+            .column("earningId", EarningResponse::id)
+            .column("vendorId", EarningResponse::vendorId)
+            .column("orderNumber", EarningResponse::orderNumber)
+            .column("orderId", EarningResponse::orderId)
+            .column("productName", EarningResponse::productName)
+            .column("gross", EarningResponse::gross)
+            .column("commissionPercent", EarningResponse::commissionPercent)
+            .column("commission", EarningResponse::commission)
+            .column("net", EarningResponse::net)
+            .column("currency", EarningResponse::currency)
+            .column("status", EarningResponse::status)
+            .column("availableAt", EarningResponse::availableAt)
+            .column("payoutId", EarningResponse::payoutId)
+            .column("createdAt", EarningResponse::createdAt);
 
     private final CurrentUserResolver currentUserResolver;
     private final PayoutService payoutService;
+    private final CsvExporter csvExporter;
+    private final Paging paging;
 
-    public PayoutController(CurrentUserResolver currentUserResolver, PayoutService payoutService) {
+    public PayoutController(CurrentUserResolver currentUserResolver, PayoutService payoutService,
+                            CsvExporter csvExporter,
+                            Paging paging) {
         this.currentUserResolver = currentUserResolver;
         this.payoutService = payoutService;
+        this.csvExporter = csvExporter;
+        this.paging = paging;
     }
 
     @GetMapping("/balance")
@@ -55,7 +92,8 @@ public class PayoutController {
     @Operation(summary = "Balances of all stores", description = "Highest unpaid amount first.")
     public Mono<PageResponse<BalanceResponse>> searchBalances(
             @Valid @RequestBody(required = false) PageRequest body) {
-        return payoutService.balances(PageRequest.toQuery(body));
+        PageRequest request = PageRequest.orEmpty(body);
+        return payoutService.balances(paging.of(request.page(), request.size()));
     }
 
     @PostMapping("/earnings/search")
@@ -65,11 +103,17 @@ public class PayoutController {
     public Mono<PageResponse<EarningResponse>> searchEarnings(
             @Valid @RequestBody(required = false) SearchRequest<EarningSearchFilters> body) {
         SearchRequest<EarningSearchFilters> request = SearchRequest.orEmpty(body);
-        EarningSearchFilters filters = request.filtersOr(EarningSearchFilters.NONE);
-        SortQuery.requireNewestFirst(request.sort(), CREATED_AT);
-        PageQuery page = request.pageQuery();
-        return currentUserResolver.currentUser()
-                .flatMap(user -> payoutService.earnings(user, filters.vendorId(), filters.status(), page));
+        PageQuery page = paging.of(request.page(), request.size());
+        return findEarnings(request, page);
+    }
+
+    @PostMapping(value = "/earnings/export", produces = CsvExporter.TEXT_CSV_VALUE)
+    @Operation(summary = "Export earnings as CSV",
+            description = "The lines POST /api/payouts/earnings/search would return." + CsvExporter.DESCRIPTION)
+    public Mono<ResponseEntity<String>> exportEarnings(
+            @Valid @RequestBody(required = false) SearchRequest<EarningSearchFilters> body) {
+        SearchRequest<EarningSearchFilters> request = SearchRequest.orEmpty(body);
+        return csvExporter.export("earnings", EARNINGS_CSV, page -> findEarnings(request, page));
     }
 
     @PostMapping("/search")
@@ -78,11 +122,17 @@ public class PayoutController {
     public Mono<PageResponse<PayoutResponse>> search(
             @Valid @RequestBody(required = false) SearchRequest<PayoutSearchFilters> body) {
         SearchRequest<PayoutSearchFilters> request = SearchRequest.orEmpty(body);
-        String vendorId = request.filtersOr(PayoutSearchFilters.NONE).vendorId();
-        SortQuery.requireNewestFirst(request.sort(), CREATED_AT);
-        PageQuery page = request.pageQuery();
-        return currentUserResolver.currentUser()
-                .flatMap(user -> payoutService.payouts(user, vendorId, page));
+        PageQuery page = paging.of(request.page(), request.size());
+        return findPayouts(request, page);
+    }
+
+    @PostMapping(value = "/export", produces = CsvExporter.TEXT_CSV_VALUE)
+    @Operation(summary = "Export payouts as CSV",
+            description = "The payouts POST /api/payouts/search would return." + CsvExporter.DESCRIPTION)
+    public Mono<ResponseEntity<String>> export(
+            @Valid @RequestBody(required = false) SearchRequest<PayoutSearchFilters> body) {
+        SearchRequest<PayoutSearchFilters> request = SearchRequest.orEmpty(body);
+        return csvExporter.export("payouts", PAYOUTS_CSV, page -> findPayouts(request, page));
     }
 
     @GetMapping("/{payoutId}")
@@ -98,5 +148,21 @@ public class PayoutController {
             description = "Marks everything the shop is owed now as paid. It records the payment and moves no money.")
     public Mono<PayoutResponse> pay(@Valid @RequestBody CreatePayoutRequest request) {
         return currentUserResolver.currentUser().flatMap(user -> payoutService.pay(user, request));
+    }
+
+    private Mono<PageResponse<EarningResponse>> findEarnings(SearchRequest<EarningSearchFilters> request,
+                                                             PageQuery page) {
+        EarningSearchFilters filters = request.filtersOr(EarningSearchFilters.NONE);
+        SortQuery.requireNewestFirst(request.sort(), CREATED_AT);
+        return currentUserResolver.currentUser()
+                .flatMap(user -> payoutService.earnings(user, filters.vendorId(), filters.status(), page));
+    }
+
+    private Mono<PageResponse<PayoutResponse>> findPayouts(SearchRequest<PayoutSearchFilters> request,
+                                                           PageQuery page) {
+        String vendorId = request.filtersOr(PayoutSearchFilters.NONE).vendorId();
+        SortQuery.requireNewestFirst(request.sort(), CREATED_AT);
+        return currentUserResolver.currentUser()
+                .flatMap(user -> payoutService.payouts(user, vendorId, page));
     }
 }

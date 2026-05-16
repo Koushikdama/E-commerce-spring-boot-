@@ -5,6 +5,7 @@ import com.shopmcp.order.client.ProductClient;
 import com.shopmcp.order.client.UserClient;
 import com.shopmcp.order.client.VendorClient;
 import com.shopmcp.order.client.dto.VendorSummaryDto;
+import com.shopmcp.order.config.OrderProperties;
 import com.shopmcp.order.dto.response.PlatformDashboardResponse;
 import com.shopmcp.order.dto.response.SalesResponse;
 import com.shopmcp.order.dto.response.StatusSalesResponse;
@@ -16,11 +17,12 @@ import com.shopmcp.order.repository.FulfilmentRepository;
 import com.shopmcp.order.repository.FulfilmentSearchCriteria;
 import com.shopmcp.order.repository.OrderRepository;
 import com.shopmcp.order.repository.OrderSearchCriteria;
+import com.shopmcp.order.security.AccessScope;
 import com.shopmcp.order.security.CurrentUser;
-import com.shopmcp.order.security.Permission;
 import com.shopmcp.order.util.Money;
 import java.math.BigDecimal;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -45,11 +47,13 @@ public class DashboardService {
     private final ProductClient productClient;
     private final InventoryClient inventoryClient;
     private final Clock clock;
+    private final Duration defaultPeriod;
 
     public DashboardService(StoreContextService storeContextService, OrderRepository orderRepository,
                             FulfilmentRepository fulfilmentRepository, UserClient userClient,
                             VendorClient vendorClient, ProductClient productClient, InventoryClient inventoryClient,
-                            Clock clock) {
+                            Clock clock,
+                            OrderProperties orderProperties) {
         this.storeContextService = storeContextService;
         this.orderRepository = orderRepository;
         this.fulfilmentRepository = fulfilmentRepository;
@@ -58,27 +62,28 @@ public class DashboardService {
         this.productClient = productClient;
         this.inventoryClient = inventoryClient;
         this.clock = clock;
+        this.defaultPeriod = orderProperties.dashboard().defaultPeriod();
     }
 
     public Mono<StoreDashboardResponse> store(CurrentUser user, Instant from, Instant to) {
         return Mono.defer(() -> {
-            DashboardPeriod period = DashboardPeriod.of(from, to, clock.instant());
+            DashboardPeriod period = DashboardPeriod.of(from, to, clock.instant(), defaultPeriod);
             return storeContextService.requireOwnStore(user.userId()).flatMap(store -> store(store, period));
         });
     }
 
     public Mono<PlatformDashboardResponse> platform(CurrentUser user, Instant from, Instant to) {
         return Mono.defer(() -> {
-            DashboardPeriod period = DashboardPeriod.of(from, to, clock.instant());
-            boolean ordersVisible = user.hasPermission(Permission.ORDERS_READ);
+            DashboardPeriod period = DashboardPeriod.of(from, to, clock.instant(), defaultPeriod);
+            boolean ordersVisible = user.hasScope(AccessScope.ORDERS);
             return Mono.zip(
-                            DashboardSection.loadIf(user.hasPermission(Permission.USERS_READ), USERS,
+                            DashboardSection.loadIf(user.hasScope(AccessScope.USERS), USERS,
                                     userClient.counts(period.from(), period.to())),
-                            DashboardSection.loadIf(user.hasPermission(Permission.VENDORS_READ), VENDORS,
+                            DashboardSection.loadIf(user.hasScope(AccessScope.VENDORS), VENDORS,
                                     vendorClient.counts(period.from(), period.to())),
-                            DashboardSection.loadIf(user.hasPermission(Permission.PRODUCTS_READ), PRODUCTS,
+                            DashboardSection.loadIf(user.hasScope(AccessScope.PRODUCTS), PRODUCTS,
                                     productClient.counts(null)),
-                            DashboardSection.loadIf(user.hasPermission(Permission.INVENTORY_READ), STOCK,
+                            DashboardSection.loadIf(user.hasScope(AccessScope.STOCK), STOCK,
                                     inventoryClient.counts(null)),
                             ordersVisible ? orders(period) : Mono.just(Map.<OrderStatus, Long>of()),
                             ordersVisible ? sales(null, period) : Mono.just(emptySales()))

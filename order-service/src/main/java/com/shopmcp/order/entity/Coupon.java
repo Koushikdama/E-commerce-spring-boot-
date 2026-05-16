@@ -12,7 +12,6 @@ public record Coupon(String code, String description, CouponType type, BigDecima
                      Instant updatedAt) {
 
     private static final BigDecimal HUNDRED = BigDecimal.valueOf(100);
-    private static final BigDecimal LOWEST_PAYABLE = Money.normalize(BigDecimal.ONE);
 
     public Optional<CouponRejection> rejection(BigDecimal subtotal, long usedByCustomer, Instant now) {
         if (!active) {
@@ -36,13 +35,13 @@ public record Coupon(String code, String description, CouponType type, BigDecima
         return Optional.empty();
     }
 
-    public BigDecimal discountFor(BigDecimal subtotal) {
+    public BigDecimal discountFor(BigDecimal subtotal, BigDecimal lowestPayable) {
         BigDecimal discount = type == CouponType.PERCENT
                 ? subtotal.multiply(value).divide(HUNDRED, Money.SCALE, RoundingMode.HALF_UP)
                 : value;
         if (maxDiscount != null) {
             discount = discount.min(maxDiscount);
         }
-        return Money.normalize(discount.min(subtotal.subtract(LOWEST_PAYABLE)).max(BigDecimal.ZERO));
+        return Money.normalize(discount.min(subtotal.subtract(lowestPayable)).max(BigDecimal.ZERO));
     }
 }

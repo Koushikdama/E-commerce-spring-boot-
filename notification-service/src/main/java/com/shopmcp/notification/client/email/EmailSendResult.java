@@ -4,6 +4,10 @@ import com.shopmcp.notification.entity.EmailStatus;
 
 public record EmailSendResult(EmailStatus status, String error) {
 
+    public static EmailSendResult sent() {
+        return new EmailSendResult(EmailStatus.SENT, null);
+    }
+
     public static EmailSendResult sentMock() {
         return new EmailSendResult(EmailStatus.SENT_MOCK, null);
     }

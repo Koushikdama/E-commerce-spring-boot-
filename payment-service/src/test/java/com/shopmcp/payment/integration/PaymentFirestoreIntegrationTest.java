@@ -50,11 +50,10 @@ class PaymentFirestoreIntegrationTest {
     private static final String USER_A = "3f2b8c1e-5d4a-4e7b-9a10-6c2d8e4f1a22";
     private static final String USER_B = "8d4e2f1a-6b3c-4d5e-a7f8-9b0c1d2e3f4a";
     private static final String SUPPORT_AGENT = "5a1c9e7b-2d4f-4b6a-8c3e-1f0a9b8c7d6e";
-    private static final String READ_OWN = "payments:read:own";
-    private static final Caller USER_A_CALLER = new Caller(USER_A, List.of("USER"), List.of(READ_OWN));
-    private static final Caller USER_B_CALLER = new Caller(USER_B, List.of("USER"), List.of(READ_OWN));
+        private static final Caller USER_A_CALLER = new Caller(USER_A, List.of("USER"), List.of());
+    private static final Caller USER_B_CALLER = new Caller(USER_B, List.of("USER"), List.of());
     private static final Caller SUPPORT_CALLER = new Caller(SUPPORT_AGENT, List.of("USER", "SUPPORT_AGENT"),
-            List.of("payments:read"));
+            List.of("ALL"));
     private static final BigDecimal AMOUNT = new BigDecimal("2647.00");
     private static final String REASON = "Order cancelled by customer (USER_REQUESTED)";
     private static final Duration TIMEOUT = Duration.ofSeconds(30);
@@ -320,7 +319,7 @@ class PaymentFirestoreIntegrationTest {
                 .expectBody().jsonPath("$.totalElements").isEqualTo(0);
 
         search(Map.of("filters", Map.of("userId", userId)), new Caller(userId, List.of("USER"),
-                List.of("payments:read:own"))).expectStatus().isOk()
+                List.of())).expectStatus().isOk()
                 .expectBody()
                 .jsonPath("$.totalElements").isEqualTo(3)
                 .jsonPath("$.content[0].userId").doesNotExist();
@@ -353,13 +352,13 @@ class PaymentFirestoreIntegrationTest {
     private WebTestClient.ResponseSpec search(Map<String, Object> body, Caller caller) {
         return webTestClient.post().uri("/api/payments/search")
                 .bodyValue(body)
-                .headers(GatewayUsers.headers(caller.userId(), caller.roles(), caller.permissions()))
+                .headers(GatewayUsers.headers(caller.userId(), caller.roles(), caller.scopes()))
                 .exchange();
     }
 
     private WebTestClient.ResponseSpec get(String uri, Caller caller) {
         return webTestClient.get().uri(uri)
-                .headers(GatewayUsers.headers(caller.userId(), caller.roles(), caller.permissions()))
+                .headers(GatewayUsers.headers(caller.userId(), caller.roles(), caller.scopes()))
                 .exchange();
     }
 
@@ -384,6 +383,6 @@ class PaymentFirestoreIntegrationTest {
                 null, null, "MOCK-AAAAAA", null, null, null, key, new BigDecimal("0.00"), null, now, now, 0L);
     }
 
-    private record Caller(String userId, List<String> roles, List<String> permissions) {
+    private record Caller(String userId, List<String> roles, List<String> scopes) {
     }
 }

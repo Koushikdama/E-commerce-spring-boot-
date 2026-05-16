@@ -1,5 +1,7 @@
 package com.shopmcp.product.service;
 
+import com.shopmcp.product.config.PagingProperties;
+import com.shopmcp.product.web.Paging;
 import static com.shopmcp.product.support.TestData.AUDIO;
 import static com.shopmcp.product.support.TestData.ELECTRONICS;
 import static com.shopmcp.product.support.TestData.PRODUCT_ID;
@@ -58,7 +60,8 @@ class ProductQueryServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new ProductQueryService(productRepository, categoryService, enrichmentService);
+        service = new ProductQueryService(productRepository, categoryService, enrichmentService,
+                new Paging(new PagingProperties(20, 100)));
     }
 
     @Test
@@ -177,6 +180,13 @@ class ProductQueryServiceTest {
                     assertThat(detail.vendor().id()).isEqualTo(VENDOR_A);
                 })
                 .verifyComplete();
+    }
+
+    @Test
+    void pagesLargerThanTheConfiguredMaximumAreRejected() {
+        StepVerifier.create(service.search(body(0, 101, null, null), CatalogViewer.publicOnly()))
+                .expectError(ValidationException.class)
+                .verify();
     }
 
     @Test

@@ -9,6 +9,7 @@ import com.shopmcp.notification.security.CurrentUserResolver;
 import com.shopmcp.notification.service.NotificationService;
 import com.shopmcp.notification.validation.ValidationPatterns;
 import com.shopmcp.notification.web.PageQuery;
+import com.shopmcp.notification.web.Paging;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Pattern;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -26,17 +27,20 @@ public class NotificationController {
 
     private final NotificationService notificationService;
     private final CurrentUserResolver currentUserResolver;
+    private final Paging paging;
 
-    public NotificationController(NotificationService notificationService, CurrentUserResolver currentUserResolver) {
+    public NotificationController(NotificationService notificationService, CurrentUserResolver currentUserResolver,
+                                  Paging paging) {
         this.notificationService = notificationService;
         this.currentUserResolver = currentUserResolver;
+        this.paging = paging;
     }
 
     @PostMapping("/search")
     public Mono<PageResponse<NotificationResponse>> search(
             @Valid @RequestBody(required = false) NotificationSearchRequest body) {
         NotificationSearchRequest request = NotificationSearchRequest.orEmpty(body);
-        PageQuery pageQuery = request.pageQuery();
+        PageQuery pageQuery = paging.of(request.page(), request.size());
         return currentUserResolver.currentUserId()
                 .flatMap(userId -> notificationService.list(userId, request.onlyUnread(), pageQuery));
     }

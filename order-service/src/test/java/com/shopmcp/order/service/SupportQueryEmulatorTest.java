@@ -48,14 +48,15 @@ class SupportQueryEmulatorTest {
 
     private final CurrentUser customer = TestData.user(Ids.newId());
     private final CurrentUser other = TestData.user(Ids.newId());
-    private final CurrentUser staff = TestData.staff("support:manage");
+    private final CurrentUser staff = TestData.staff("ALL");
     private final NotificationClient notificationClient = mock(NotificationClient.class);
     private SupportQueryService service;
 
     @BeforeAll
     static void connect() {
         firestore = EmulatorFirestore.create();
-        orders = new OrderRepository(firestore, new OrderDocumentMapper(), new FulfilmentDocumentMapper());
+        orders = new OrderRepository(firestore, new OrderDocumentMapper(), new FulfilmentDocumentMapper(),
+                TestData.orderProperties());
     }
 
     @AfterAll
@@ -67,7 +68,7 @@ class SupportQueryEmulatorTest {
     void setUp() {
         when(notificationClient.send(any())).thenReturn(Mono.empty());
         service = new SupportQueryService(new SupportQueryRepository(firestore), orders,
-                new SupportNotifier(notificationClient), new SupportQueryMapper(), TestData.CLOCK);
+                new SupportNotifier(notificationClient), new SupportQueryMapper(), TestData.CLOCK, TestData.orderProperties());
     }
 
     @Test
@@ -103,17 +104,17 @@ class SupportQueryEmulatorTest {
         StepVerifier.create(service.get(other, id)).expectError(SupportQueryNotFoundException.class).verify();
         StepVerifier.create(service.reply(other, id, "hello")).expectError(SupportQueryNotFoundException.class)
                 .verify();
-        StepVerifier.create(service.list(other, customer.userId(), List.of(), List.of(), PageQuery.of(0, 20)))
+        StepVerifier.create(service.list(other, customer.userId(), List.of(), List.of(), new PageQuery(0, 20)))
                 .expectError(ValidationException.class).verify();
-        assertThat(service.list(other, null, List.of(), List.of(), PageQuery.of(0, 20)).block()
+        assertThat(service.list(other, null, List.of(), List.of(), new PageQuery(0, 20)).block()
                 .totalElements()).isZero();
-        assertThat(service.list(customer, null, List.of(), List.of(), PageQuery.of(0, 20)).block().content())
+        assertThat(service.list(customer, null, List.of(), List.of(), new PageQuery(0, 20)).block().content())
                 .singleElement().satisfies(query -> {
                     assertThat(query.userEmail()).isNull();
                     assertThat(query.messages()).isNull();
                 });
         assertThat(service.list(staff, customer.userId(), List.of(SupportQueryType.QUERY),
-                List.of(SupportQueryStatus.OPEN), PageQuery.of(0, 20)).block().content()).singleElement()
+                List.of(SupportQueryStatus.OPEN), new PageQuery(0, 20)).block().content()).singleElement()
                 .satisfies(query -> assertThat(query.userId()).isEqualTo(customer.userId()));
     }
 

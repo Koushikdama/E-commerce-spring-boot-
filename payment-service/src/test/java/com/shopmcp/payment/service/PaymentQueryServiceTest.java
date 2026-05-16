@@ -1,15 +1,7 @@
 package com.shopmcp.payment.service;
 
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
-import static org.mockito.Mockito.when;
-
 import com.shopmcp.payment.PaymentFixtures;
+import com.shopmcp.payment.config.PagingProperties;
 import com.shopmcp.payment.dto.request.PaymentSearchFilters;
 import com.shopmcp.payment.dto.request.SearchRequest;
 import com.shopmcp.payment.dto.request.SortDirection;
@@ -23,6 +15,7 @@ import com.shopmcp.payment.repository.PaymentRepository;
 import com.shopmcp.payment.repository.PaymentSearchCriteria;
 import com.shopmcp.payment.repository.RefundRepository;
 import com.shopmcp.payment.web.PageQuery;
+import com.shopmcp.payment.web.Paging;
 import com.shopmcp.payment.web.SortQuery;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
@@ -34,6 +27,14 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class PaymentQueryServiceTest {
@@ -51,7 +52,8 @@ class PaymentQueryServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new PaymentQueryService(paymentRepository, refundRepository, queryRepository, new PaymentMapper());
+        service = new PaymentQueryService(paymentRepository, refundRepository, queryRepository, new PaymentMapper(),
+                new Paging(new PagingProperties(20, 100)));
     }
 
     @Test

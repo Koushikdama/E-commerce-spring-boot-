@@ -40,10 +40,7 @@ class OrderScopingTest {
     private static final String ORDERS = "/api/orders/search";
     private static final String ORDER = "/api/orders/{id}";
     private static final String CANCEL = "/api/orders/{id}/cancel";
-    private static final String READ = "orders:read";
-    private static final String MANAGE = "orders:manage";
-    private static final String OWN_READ = "orders:read:own";
-    private static final String OWN_CANCEL = "orders:cancel:own";
+    private static final String ALL = "ALL";
     private static final String FRAUD_REASON = "{\"reason\":\"Fraudulent account use\"}";
 
     @Autowired
@@ -83,7 +80,7 @@ class OrderScopingTest {
 
         webTestClient.mutateWith(GatewayHeaders.staff(TestData.ADMIN_ID)).post().uri(ORDERS)
                 .bodyValue(Map.of("filters", Map.of("status", List.of("CONFIRMED"), "userId", TestData.OTHER_USER_ID)))
-                .headers(GatewayHeaders.permissions(READ))
+                .headers(GatewayHeaders.scopes(ALL))
                 .exchange()
                 .expectStatus().isOk()
                 .expectBody()
@@ -103,7 +100,7 @@ class OrderScopingTest {
 
         webTestClient.mutateWith(GatewayHeaders.customer(TestData.USER_ID)).post().uri(ORDERS)
                 .bodyValue(Map.of())
-                .headers(GatewayHeaders.permissions(OWN_READ))
+                .headers(GatewayHeaders.scopes())
                 .exchange()
                 .expectStatus().isOk()
                 .expectBody()
@@ -119,7 +116,7 @@ class OrderScopingTest {
     void callerWithoutReadCannotFilterByAnotherUser() {
         webTestClient.mutateWith(GatewayHeaders.customer(TestData.USER_ID)).post().uri(ORDERS)
                 .bodyValue(Map.of("filters", Map.of("userId", TestData.OTHER_USER_ID)))
-                .headers(GatewayHeaders.permissions(OWN_READ))
+                .headers(GatewayHeaders.scopes())
                 .exchange()
                 .expectStatus().isBadRequest()
                 .expectBody()
@@ -135,7 +132,7 @@ class OrderScopingTest {
         Order foreign = store.save(TestData.confirmedOrder(TestData.OTHER_USER_ID));
 
         webTestClient.mutateWith(GatewayHeaders.staff(TestData.ADMIN_ID)).get().uri(ORDER, foreign.getId())
-                .headers(GatewayHeaders.permissions(READ))
+                .headers(GatewayHeaders.scopes(ALL))
                 .exchange()
                 .expectStatus().isOk()
                 .expectBody()
@@ -150,12 +147,12 @@ class OrderScopingTest {
         Order foreign = store.save(TestData.confirmedOrder(TestData.OTHER_USER_ID));
 
         webTestClient.mutateWith(GatewayHeaders.customer(TestData.USER_ID)).get().uri(ORDER, foreign.getId())
-                .headers(GatewayHeaders.permissions(OWN_READ))
+                .headers(GatewayHeaders.scopes())
                 .exchange()
                 .expectStatus().isNotFound()
                 .expectBody().jsonPath("$.code").isEqualTo("ORDER_NOT_FOUND");
         webTestClient.mutateWith(GatewayHeaders.customer(TestData.USER_ID)).get().uri(ORDER, own.getId())
-                .headers(GatewayHeaders.permissions(OWN_READ))
+                .headers(GatewayHeaders.scopes())
                 .exchange()
                 .expectStatus().isOk()
                 .expectBody()
@@ -179,7 +176,7 @@ class OrderScopingTest {
         Order foreign = store.save(TestData.pendingOrder(TestData.OTHER_USER_ID));
 
         webTestClient.mutateWith(GatewayHeaders.staff(TestData.ADMIN_ID)).post().uri(CANCEL, foreign.getId())
-                .headers(GatewayHeaders.permissions(MANAGE))
+                .headers(GatewayHeaders.scopes(ALL))
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(FRAUD_REASON)
                 .exchange()
@@ -197,14 +194,14 @@ class OrderScopingTest {
         Order foreign = store.save(TestData.pendingOrder(TestData.OTHER_USER_ID));
 
         webTestClient.mutateWith(GatewayHeaders.staff(TestData.ADMIN_ID)).post().uri(CANCEL, foreign.getId())
-                .headers(GatewayHeaders.permissions(MANAGE))
+                .headers(GatewayHeaders.scopes(ALL))
                 .exchange()
                 .expectStatus().isBadRequest()
                 .expectBody()
                 .jsonPath("$.code").isEqualTo("VALIDATION_FAILED")
                 .jsonPath("$.errors[0].field").isEqualTo("reason");
         webTestClient.mutateWith(GatewayHeaders.staff(TestData.ADMIN_ID)).post().uri(CANCEL, foreign.getId())
-                .headers(GatewayHeaders.permissions(MANAGE))
+                .headers(GatewayHeaders.scopes(ALL))
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue("{\"reason\":\"no\"}")
                 .exchange()
@@ -220,14 +217,14 @@ class OrderScopingTest {
         Order foreign = store.save(TestData.pendingOrder(TestData.OTHER_USER_ID));
 
         webTestClient.mutateWith(GatewayHeaders.customer(TestData.USER_ID)).post().uri(CANCEL, foreign.getId())
-                .headers(GatewayHeaders.permissions(OWN_CANCEL))
+                .headers(GatewayHeaders.scopes())
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(FRAUD_REASON)
                 .exchange()
                 .expectStatus().isNotFound()
                 .expectBody().jsonPath("$.code").isEqualTo("ORDER_NOT_FOUND");
         webTestClient.mutateWith(GatewayHeaders.customer(TestData.USER_ID)).post().uri(CANCEL, own.getId())
-                .headers(GatewayHeaders.permissions(OWN_CANCEL))
+                .headers(GatewayHeaders.scopes())
                 .exchange()
                 .expectStatus().isOk()
                 .expectBody()

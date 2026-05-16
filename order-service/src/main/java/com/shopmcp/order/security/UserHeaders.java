@@ -6,7 +6,7 @@ public final class UserHeaders {
     public static final String USER_EMAIL = "X-User-Email";
     public static final String USER_NAME = "X-User-Name";
     public static final String USER_ROLES = "X-User-Roles";
-    public static final String USER_PERMISSIONS = "X-User-Permissions";
+    public static final String ACCESS_SCOPE = "X-Access-Scope";
 
     private UserHeaders() {
     }

@@ -20,8 +20,8 @@ import com.shopmcp.order.mapper.OrderMapper;
 import com.shopmcp.order.repository.FulfilmentRepository;
 import com.shopmcp.order.repository.FulfilmentSearchCriteria;
 import com.shopmcp.order.repository.OrderRepository;
+import com.shopmcp.order.security.AccessScope;
 import com.shopmcp.order.security.CurrentUser;
-import com.shopmcp.order.security.Permission;
 import com.shopmcp.order.web.PageQuery;
 import java.time.Clock;
 import java.time.Instant;
@@ -35,8 +35,7 @@ public class FulfilmentService {
 
     private static final String DELIVERED_REASON = "Order delivered";
     private static final String VENDOR_ID = "filters.vendorId";
-    private static final String READ_ALL_REQUIRED = "filter requires the " + Permission.ORDERS_READ.value()
-            + " permission";
+    private static final String READ_ALL_REQUIRED = "filter is only for callers with access to all records";
 
     private final OrderRepository orderRepository;
     private final FulfilmentRepository fulfilmentRepository;
@@ -64,7 +63,7 @@ public class FulfilmentService {
     }
 
     public Mono<PageResponse<FulfilmentResponse>> list(CurrentUser caller, FulfilmentFilter filter, PageQuery page) {
-        if (caller.hasPermission(Permission.ORDERS_READ)) {
+        if (caller.hasScope(AccessScope.ALL)) {
             return search(criteria(filter.vendorId(), filter), page, fulfilmentMapper::toFullResponse);
         }
         return Mono.defer(() -> {
@@ -74,7 +73,7 @@ public class FulfilmentService {
     }
 
     public Mono<FulfilmentResponse> get(CurrentUser caller, String fulfilmentId) {
-        if (caller.hasPermission(Permission.ORDERS_READ)) {
+        if (caller.hasScope(AccessScope.ALL)) {
             return fulfilmentRepository.findById(fulfilmentId)
                     .switchIfEmpty(Mono.error(() -> new FulfilmentNotFoundException(fulfilmentId)))
                     .map(fulfilmentMapper::toFullResponse);

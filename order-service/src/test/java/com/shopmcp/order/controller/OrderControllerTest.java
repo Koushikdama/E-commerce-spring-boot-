@@ -9,6 +9,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import org.springframework.http.HttpStatus;
+import java.nio.charset.StandardCharsets;
+import com.shopmcp.order.mapper.OrderMapper;
 import com.shopmcp.order.dto.request.CheckoutRequest;
 import com.shopmcp.order.dto.response.PageResponse;
 import com.shopmcp.order.entity.Order;
@@ -17,8 +20,8 @@ import com.shopmcp.order.exception.IdempotencyKeyReusedException;
 import com.shopmcp.order.exception.IdempotencyRequestInProgressException;
 import com.shopmcp.order.exception.InvalidOrderStateException;
 import com.shopmcp.order.exception.OrderNotFoundException;
+import com.shopmcp.order.security.AccessScope;
 import com.shopmcp.order.security.CurrentUser;
-import com.shopmcp.order.security.Permission;
 import com.shopmcp.order.service.IdempotentResult;
 import com.shopmcp.order.service.OrderFilter;
 import com.shopmcp.order.service.OrderQueryService;
@@ -37,9 +40,7 @@ class OrderControllerTest extends ControllerTestBase {
 
     private static final String ORDERS = "/api/orders/search";
     private static final String CHECKOUT = "/api/orders/checkout";
-    private static final String READ = "orders:read";
-    private static final String MANAGE = "orders:manage";
-    private static final String OWN_READ = "orders:read:own";
+    private static final String ALL = "ALL";
     private static final String CHECKOUT_BODY = "{\"addressId\":\"" + TestData.ADDRESS_ID + "\"}";
     private static final String PAY_BODY = "{\"method\":\"CARD\",\"cardToken\":\"tok_visa\"}";
 
@@ -128,7 +129,7 @@ class OrderControllerTest extends ControllerTestBase {
     @Test
     void requestStillInProgressAsksToRetry() {
         when(checkoutService.checkout(any(), any(), any()))
-                .thenReturn(Mono.error(new IdempotencyRequestInProgressException()));
+                .thenReturn(Mono.error(new IdempotencyRequestInProgressException(1)));
 
         webTestClient.mutateWith(GatewayHeaders.customer(TestData.USER_ID)).post().uri(CHECKOUT)
                 .header(IdempotentResponses.IDEMPOTENCY_KEY, TestData.IDEMPOTENCY_KEY)
@@ -224,7 +225,7 @@ class OrderControllerTest extends ControllerTestBase {
     @Test
     void listsMyOrdersWithFilters() {
         Order order = TestData.pendingOrder(TestData.USER_ID);
-        PageQuery page = PageQuery.of(1, 5);
+        PageQuery page = new PageQuery(1, 5);
         when(queryService.list(argThat(user -> TestData.USER_ID.equals(user.userId())),
                 eq(OrderFilter.byStatus(OrderStatus.PENDING_PAYMENT)), eq(page), eq(OrderQueryService.DEFAULT_SORT)))
                 .thenReturn(Mono.just(PageResponse.of(List.of(ORDER_MAPPER.toSummary(order)), page, 1)));
@@ -321,10 +322,10 @@ class OrderControllerTest extends ControllerTestBase {
     @Test
     void forwardedReadPermissionAndEveryFilterReachTheQueryService() {
         Order order = TestData.confirmedOrder(TestData.OTHER_USER_ID);
-        PageQuery page = PageQuery.of(0, 20);
+        PageQuery page = new PageQuery(0, 20);
         OrderFilter filter = new OrderFilter(List.of(OrderStatus.CONFIRMED), TestData.OTHER_USER_ID, TestData.VENDOR_A,
                 Instant.parse("2026-10-01T00:00:00Z"), Instant.parse("2026-10-31T23:59:59Z"));
-        when(queryService.list(argThat(user -> user.hasPermission(Permission.ORDERS_READ)), eq(filter), eq(page),
+        when(queryService.list(argThat(user -> user.hasScope(AccessScope.ALL)), eq(filter), eq(page),
                 eq(OrderQueryService.DEFAULT_SORT)))
                 .thenReturn(Mono.just(PageResponse.of(List.of(ORDER_MAPPER.toFullSummary(order)), page, 1)));
 
@@ -332,7 +333,7 @@ class OrderControllerTest extends ControllerTestBase {
                 .bodyValue(Map.of("filters", Map.of("status", List.of("CONFIRMED"), "userId", TestData.OTHER_USER_ID,
                         "vendorId", TestData.VENDOR_A, "createdFrom", "2026-10-01T00:00:00Z",
                         "createdTo", "2026-10-31T23:59:59Z")))
-                .headers(GatewayHeaders.permissions(READ))
+                .headers(GatewayHeaders.scopes(ALL))
                 .exchange()
                 .expectStatus().isOk()
                 .expectBody()
@@ -343,14 +344,14 @@ class OrderControllerTest extends ControllerTestBase {
     @Test
     void rolesAloneGrantNoPermissions() {
         when(queryService.list(any(), any(), any(), any()))
-                .thenReturn(Mono.just(PageResponse.of(List.of(), PageQuery.of(0, 20), 0)));
+                .thenReturn(Mono.just(PageResponse.of(List.of(), new PageQuery(0, 20), 0)));
 
         webTestClient.mutateWith(GatewayHeaders.admin(TestData.ADMIN_ID)).post().uri(ORDERS)
                 .bodyValue(Map.of())
                 .exchange()
                 .expectStatus().isOk();
 
-        verify(queryService).list(argThat(user -> user.permissions().isEmpty()), any(), any(), any());
+        verify(queryService).list(argThat(user -> user.scopes().isEmpty()), any(), any(), any());
     }
 
     @Test
@@ -358,7 +359,7 @@ class OrderControllerTest extends ControllerTestBase {
         webTestClient.mutateWith(GatewayHeaders.admin(TestData.ADMIN_ID)).post().uri(ORDERS)
                 .bodyValue(Map.of("filters", Map.of("createdFrom", "2026-10-31T00:00:00Z", "createdTo",
                         "2026-10-01T00:00:00Z")))
-                .headers(GatewayHeaders.permissions(READ))
+                .headers(GatewayHeaders.scopes(ALL))
                 .exchange()
                 .expectStatus().isBadRequest()
                 .expectBody().jsonPath("$.code").isEqualTo("VALIDATION_FAILED");
@@ -370,7 +371,7 @@ class OrderControllerTest extends ControllerTestBase {
     void malformedDateIsInvalid() {
         webTestClient.mutateWith(GatewayHeaders.admin(TestData.ADMIN_ID)).post().uri(ORDERS)
                 .bodyValue(Map.of("filters", Map.of("createdFrom", "yesterday")))
-                .headers(GatewayHeaders.permissions(READ))
+                .headers(GatewayHeaders.scopes(ALL))
                 .exchange()
                 .expectStatus().isBadRequest()
                 .expectBody().jsonPath("$.code").isEqualTo("VALIDATION_FAILED");
@@ -379,11 +380,11 @@ class OrderControllerTest extends ControllerTestBase {
     @Test
     void readerGetsTheFullView() {
         Order order = TestData.confirmedOrder(TestData.OTHER_USER_ID);
-        when(queryService.get(argThat(user -> user.hasPermission(Permission.ORDERS_READ)), eq(order.getId())))
+        when(queryService.get(argThat(user -> user.hasScope(AccessScope.ALL)), eq(order.getId())))
                 .thenReturn(Mono.just(ORDER_MAPPER.toFullResponse(order)));
 
         webTestClient.mutateWith(GatewayHeaders.staff(TestData.ADMIN_ID)).get().uri("/api/orders/{id}", order.getId())
-                .headers(GatewayHeaders.permissions(READ))
+                .headers(GatewayHeaders.scopes(ALL))
                 .exchange()
                 .expectStatus().isOk()
                 .expectBody()
@@ -398,7 +399,7 @@ class OrderControllerTest extends ControllerTestBase {
         when(queryService.get(any(), eq(order.getId()))).thenReturn(Mono.just(ORDER_MAPPER.toResponse(order)));
 
         webTestClient.mutateWith(GatewayHeaders.customer(TestData.USER_ID)).get().uri("/api/orders/{id}", order.getId())
-                .headers(GatewayHeaders.permissions(OWN_READ))
+                .headers(GatewayHeaders.scopes())
                 .exchange()
                 .expectStatus().isOk()
                 .expectBody()
@@ -409,15 +410,15 @@ class OrderControllerTest extends ControllerTestBase {
     }
 
     @Test
-    void managerCancelForwardsTheReasonAndPermission() {
+    void managerCancelForwardsTheReasonAndScope() {
         Order order = TestData.pendingOrder(TestData.OTHER_USER_ID);
-        when(cancellationService.cancel(argThat(user -> user.hasPermission(Permission.ORDERS_MANAGE)),
+        when(cancellationService.cancel(argThat(user -> user.hasScope(AccessScope.ALL)),
                 eq(order.getId()), eq("Fraudulent account use")))
                 .thenReturn(Mono.just(ORDER_MAPPER.toFullResponse(order)));
 
         webTestClient.mutateWith(GatewayHeaders.admin(TestData.ADMIN_ID)).post()
                 .uri("/api/orders/{id}/cancel", order.getId())
-                .headers(GatewayHeaders.permissions(READ, MANAGE))
+                .headers(GatewayHeaders.scopes(ALL))
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue("{\"reason\":\"Fraudulent account use\"}")
                 .exchange()
@@ -448,7 +449,7 @@ class OrderControllerTest extends ControllerTestBase {
 
         webTestClient.mutateWith(GatewayHeaders.staff(TestData.ADMIN_ID)).post()
                 .uri("/api/orders/{id}/deliver", order.getId())
-                .headers(GatewayHeaders.permissions(MANAGE))
+                .headers(GatewayHeaders.scopes(ALL))
                 .exchange()
                 .expectStatus().isOk()
                 .expectBody()
@@ -466,5 +467,29 @@ class OrderControllerTest extends ControllerTestBase {
                 .expectBody().jsonPath("$.code").isEqualTo("UNAUTHORIZED");
 
         verifyNoInteractions(fulfilmentService);
+    }
+
+    @Test
+    void invoiceIsAPdfForAPaidOrderAndAConflictForAnUnpaidOne() {
+        Order paid = TestData.confirmedOrder(TestData.USER_ID);
+        Order unpaid = TestData.pendingOrder(TestData.USER_ID);
+        when(queryService.get(any(), eq(paid.getId()))).thenReturn(Mono.just(new OrderMapper().toResponse(paid)));
+        when(queryService.get(any(), eq(unpaid.getId())))
+                .thenReturn(Mono.just(new OrderMapper().toResponse(unpaid)));
+
+        webTestClient.mutateWith(GatewayHeaders.customer(TestData.USER_ID)).get()
+                .uri("/api/orders/{id}/invoice", paid.getId()).exchange()
+                .expectStatus().isOk()
+                .expectHeader().contentType(MediaType.APPLICATION_PDF)
+                .expectHeader().valueMatches("Content-Disposition", "attachment; filename=\"invoice-ORD-.*\\.pdf\"")
+                .expectBody(byte[].class).value(pdf -> assertThat(new String(pdf, 0, 5, StandardCharsets.US_ASCII))
+                        .isEqualTo("%PDF-"));
+        webTestClient.mutateWith(GatewayHeaders.customer(TestData.USER_ID)).get()
+                .uri("/api/orders/{id}/invoice", unpaid.getId()).exchange()
+                .expectStatus().isEqualTo(HttpStatus.CONFLICT)
+                .expectBody().jsonPath("$.code").isEqualTo("INVOICE_NOT_AVAILABLE");
+        webTestClient.mutateWith(GatewayHeaders.customer(TestData.USER_ID)).get()
+                .uri("/api/orders/nope/invoice").exchange()
+                .expectStatus().isBadRequest();
     }
 }

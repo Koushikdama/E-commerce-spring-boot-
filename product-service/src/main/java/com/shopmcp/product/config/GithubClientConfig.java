@@ -19,7 +19,6 @@ public class GithubClientConfig {
     private static final String API_VERSION = "2022-11-28";
     private static final String USER_AGENT = "shopmcp-product-service";
     private static final String BEARER_PREFIX = "Bearer ";
-    private static final int CONNECT_TIMEOUT_MILLIS = 2_000;
 
     @Bean
     @Qualifier(GITHUB_WEB_CLIENT)
@@ -29,7 +28,7 @@ public class GithubClientConfig {
 
     public static WebClient create(WebClient.Builder builder, GithubStorageProperties properties) {
         HttpClient httpClient = HttpClient.create()
-                .option(ChannelOption.CONNECT_TIMEOUT_MILLIS, CONNECT_TIMEOUT_MILLIS)
+                .option(ChannelOption.CONNECT_TIMEOUT_MILLIS, (int) properties.connectTimeout().toMillis())
                 .responseTimeout(properties.timeout());
         WebClient.Builder github = builder.clone()
                 .baseUrl(properties.apiBaseUrl())

@@ -34,7 +34,7 @@ class ProductRepositoryEmulatorTest {
 
     private static final String PROJECT_ID = "demo-product-repository";
     private static final Duration TIMEOUT = Duration.ofSeconds(20);
-    private static final PageQuery FIRST_PAGE = PageQuery.of(0, 20);
+    private static final PageQuery FIRST_PAGE = new PageQuery(0, 20);
     private static Firestore firestore;
 
     private final ProductRepository repository = new ProductRepository(firestore);
@@ -145,7 +145,7 @@ class ProductRepositoryEmulatorTest {
         seedCatalog();
         ProductFilter visible = ProductFilter.visible(null, List.of(), null, null, null);
 
-        StepVerifier.create(repository.search(visible, ProductSortField.CREATED_AT, false, PageQuery.of(1, 2))
+        StepVerifier.create(repository.search(visible, ProductSortField.CREATED_AT, false, new PageQuery(1, 2))
                         .map(Product::name).collectList())
                 .expectNext(List.of("Fitness Watch"))
                 .expectComplete().verify(TIMEOUT);

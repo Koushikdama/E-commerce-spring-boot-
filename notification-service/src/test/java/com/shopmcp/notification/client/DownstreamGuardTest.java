@@ -17,7 +17,7 @@ class DownstreamGuardTest {
 
     private static final String SERVICE = "product-service";
 
-    private final DownstreamGuard guard = new DownstreamGuard();
+    private final DownstreamGuard guard = TestResilience.guard();
 
     @Test
     void serverErrorBecomesUnavailable() {

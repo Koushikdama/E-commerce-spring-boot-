@@ -1,5 +1,6 @@
 package com.shopmcp.order.service;
 
+import com.shopmcp.order.config.OrderProperties;
 import com.shopmcp.order.dto.request.CreateSupportQueryRequest;
 import com.shopmcp.order.dto.response.PageResponse;
 import com.shopmcp.order.dto.response.SupportQueryResponse;
@@ -17,8 +18,8 @@ import com.shopmcp.order.mapper.SupportQueryMapper;
 import com.shopmcp.order.repository.OrderRepository;
 import com.shopmcp.order.repository.SupportQueryRepository;
 import com.shopmcp.order.repository.SupportSearchCriteria;
+import com.shopmcp.order.security.AccessScope;
 import com.shopmcp.order.security.CurrentUser;
-import com.shopmcp.order.security.Permission;
 import com.shopmcp.order.util.Ids;
 import com.shopmcp.order.web.PageQuery;
 import java.time.Clock;
@@ -30,21 +31,25 @@ import reactor.core.publisher.Mono;
 @Service
 public class SupportQueryService {
 
-    static final int MAX_MESSAGES = 100;
+    private static final String ALL_REQUIRED = "filter is only for callers with access to all records";
+
 
     private final SupportQueryRepository repository;
     private final OrderRepository orderRepository;
     private final SupportNotifier notifier;
     private final SupportQueryMapper mapper;
     private final Clock clock;
+    private final int maxMessages;
 
     public SupportQueryService(SupportQueryRepository repository, OrderRepository orderRepository,
-                               SupportNotifier notifier, SupportQueryMapper mapper, Clock clock) {
+                               SupportNotifier notifier, SupportQueryMapper mapper, Clock clock,
+                               OrderProperties orderProperties) {
         this.repository = repository;
         this.orderRepository = orderRepository;
         this.notifier = notifier;
         this.mapper = mapper;
         this.clock = clock;
+        this.maxMessages = orderProperties.support().maxMessages();
     }
 
     public Mono<SupportQueryResponse> open(CurrentUser customer, CreateSupportQueryRequest request) {
@@ -59,8 +64,7 @@ public class SupportQueryService {
                                                          List<SupportQueryStatus> status, PageQuery page) {
         boolean staff = isStaff(caller);
         if (!staff && userId != null) {
-            return Mono.error(new ValidationException("filters.userId", "filter requires the "
-                    + Permission.SUPPORT_MANAGE.value() + " permission", userId));
+            return Mono.error(new ValidationException("filters.userId", ALL_REQUIRED, userId));
         }
         SupportSearchCriteria criteria = new SupportSearchCriteria(staff ? userId : caller.userId(), type, status);
         return Mono.zip(repository.search(criteria, page)
@@ -80,8 +84,8 @@ public class SupportQueryService {
         return repository.update(queryId, query -> {
                     requireAccess(caller, query);
                     requireOpen(query);
-                    if (query.messages().size() >= MAX_MESSAGES) {
-                        throw new SupportQueryFullException(MAX_MESSAGES);
+                    if (query.messages().size() >= maxMessages) {
+                        throw new SupportQueryFullException(maxMessages);
                     }
                     return query.withMessage(message(author(caller, query), caller.userId(), text));
                 })
@@ -146,6 +150,6 @@ public class SupportQueryService {
     }
 
     private static boolean isStaff(CurrentUser caller) {
-        return caller.hasPermission(Permission.SUPPORT_MANAGE);
+        return caller.hasScope(AccessScope.ALL);
     }
 }

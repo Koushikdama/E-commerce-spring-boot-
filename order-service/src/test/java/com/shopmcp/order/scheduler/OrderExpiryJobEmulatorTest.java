@@ -61,7 +61,8 @@ class OrderExpiryJobEmulatorTest {
     @BeforeEach
     void setUp() {
         firestore = EmulatorFirestore.create();
-        repository = new OrderRepository(firestore, new OrderDocumentMapper(), new FulfilmentDocumentMapper());
+        repository = new OrderRepository(firestore, new OrderDocumentMapper(), new FulfilmentDocumentMapper(),
+                TestData.orderProperties());
         now = TestData.NOW.plus(Duration.ofHours(1));
         Clock clock = Clock.fixed(now, ZoneOffset.UTC);
         when(notificationClient.send(any())).thenReturn(Mono.empty());
@@ -73,7 +74,8 @@ class OrderExpiryJobEmulatorTest {
                 repository, paymentClient, inventoryClient, stateMachine, notifier, new OrderMapper(),
                 new PaymentDetailsPolicy(), TestData.orderProperties(), clock);
         OrderCancellationService cancellations = new OrderCancellationService(repository, inventoryClient,
-                paymentClient, payments, stateMachine, notifier, new OrderMapper(), metrics, clock);
+                paymentClient, payments, stateMachine, notifier, new OrderMapper(), metrics, clock,
+                TestData.orderProperties());
         job = new OrderExpiryJob(repository, cancellations, metrics, TestData.orderProperties(), clock);
     }
 

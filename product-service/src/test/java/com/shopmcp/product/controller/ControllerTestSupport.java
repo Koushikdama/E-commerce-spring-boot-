@@ -1,12 +1,13 @@
 package com.shopmcp.product.controller;
 
+import com.shopmcp.product.config.PagingProperties;
+import com.shopmcp.product.web.Paging;
 import com.shopmcp.product.client.InternalClientConfig;
 import com.shopmcp.product.config.ProductProperties;
 import com.shopmcp.product.config.WebSupportConfig;
-import com.shopmcp.product.security.SecurityConfig;
 import com.shopmcp.product.security.SecuritySupportConfig;
-import com.shopmcp.product.security.SystemRole;
 import com.shopmcp.product.service.BackInStockService;
+import com.shopmcp.product.service.BulkPriceService;
 import com.shopmcp.product.service.CatalogViewerResolver;
 import com.shopmcp.product.service.CategoryService;
 import com.shopmcp.product.service.InternalProductService;
@@ -21,7 +22,6 @@ import com.shopmcp.product.support.GatewayRequests;
 import java.util.function.Consumer;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
-import org.springframework.boot.security.autoconfigure.ReactiveUserDetailsServiceAutoConfiguration;
 import org.springframework.boot.webflux.test.autoconfigure.WebFluxTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
@@ -31,11 +31,10 @@ import org.springframework.test.web.reactive.server.WebTestClientConfigurer;
 
 @WebFluxTest(controllers = {CategoryController.class, CategoryManagementController.class, ProductController.class,
         ProductManagementController.class, ProductImageController.class, InternalProductController.class,
-        ReviewController.class, ReviewModerationController.class, WishlistController.class},
-        excludeAutoConfiguration = ReactiveUserDetailsServiceAutoConfiguration.class)
-@Import({SecurityConfig.class, WebSupportConfig.class, SecuritySupportConfig.class, InternalClientConfig.class,
-        CatalogViewerResolver.class})
-@EnableConfigurationProperties(ProductProperties.class)
+        ReviewController.class, ReviewModerationController.class, WishlistController.class})
+@Import({WebSupportConfig.class, SecuritySupportConfig.class, InternalClientConfig.class,
+        CatalogViewerResolver.class, Paging.class})
+@EnableConfigurationProperties({ProductProperties.class, PagingProperties.class})
 abstract class ControllerTestSupport {
 
     static final String CODE = "$.code";
@@ -73,16 +72,19 @@ abstract class ControllerTestSupport {
     @MockitoBean
     WishlistService wishlistService;
 
+    @MockitoBean
+    BulkPriceService bulkPriceService;
+
     static WebTestClientConfigurer asVendor(String userId) {
-        return as(GatewayRequests.user(userId, SystemRole.VENDOR.name()));
+        return as(GatewayRequests.user(userId, "VENDOR"));
     }
 
     static WebTestClientConfigurer asStaff() {
-        return as(GatewayRequests.user("staff-1", SystemRole.USER.name()));
+        return as(GatewayRequests.user("staff-1", "USER"));
     }
 
-    static Consumer<HttpHeaders> gateway(String... permissions) {
-        return GatewayRequests.permissions(permissions);
+    static Consumer<HttpHeaders> gateway(String... scopes) {
+        return GatewayRequests.scopes(scopes);
     }
 
     private static WebTestClientConfigurer as(Consumer<HttpHeaders> identity) {

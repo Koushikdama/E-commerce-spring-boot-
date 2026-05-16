@@ -20,8 +20,8 @@ import com.shopmcp.order.exception.PayoutNotFoundException;
 import com.shopmcp.order.exception.ValidationException;
 import com.shopmcp.order.mapper.PayoutMapper;
 import com.shopmcp.order.repository.PayoutRepository;
+import com.shopmcp.order.security.AccessScope;
 import com.shopmcp.order.security.CurrentUser;
-import com.shopmcp.order.security.Permission;
 import com.shopmcp.order.util.Ids;
 import com.shopmcp.order.util.Money;
 import com.shopmcp.order.web.PageQuery;
@@ -43,6 +43,7 @@ import reactor.core.publisher.Mono;
 public class PayoutService {
 
     private static final String REFERENCE_TYPE = "PAYOUT";
+    private static final String ALL_REQUIRED = "filter is only for callers with access to all records";
     private static final List<String> CHANNELS = List.of("IN_APP", "EMAIL");
     private static final Logger log = LoggerFactory.getLogger(PayoutService.class);
 
@@ -146,8 +147,7 @@ public class PayoutService {
             return Mono.just(Optional.ofNullable(vendorId));
         }
         if (vendorId != null) {
-            return Mono.error(new ValidationException("filters.vendorId", "filter requires the "
-                    + Permission.PAYOUTS_READ.value() + " permission", vendorId));
+            return Mono.error(new ValidationException("filters.vendorId", ALL_REQUIRED, vendorId));
         }
         return storeContextService.requireOwnStoreId(caller.userId()).map(Optional::of);
     }
@@ -174,6 +174,6 @@ public class PayoutService {
     }
 
     private static boolean canReadAll(CurrentUser caller) {
-        return caller.hasPermission(Permission.PAYOUTS_READ);
+        return caller.hasScope(AccessScope.ALL);
     }
 }

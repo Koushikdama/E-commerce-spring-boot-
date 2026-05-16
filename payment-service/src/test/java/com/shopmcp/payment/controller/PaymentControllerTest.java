@@ -3,6 +3,7 @@ package com.shopmcp.payment.controller;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -39,8 +40,8 @@ class PaymentControllerTest {
 
     private static final String PAYMENT_URI = "/api/payments/{paymentId}";
     private static final String LIST_URI = "/api/payments/search";
-    private static final String READ_ANY = "payments:read";
-    private static final String READ_OWN = "payments:read:own";
+    private static final String READ_ANY = "ALL";
+    private static final String READ_OWN = "";
     private final PaymentMapper mapper = new PaymentMapper();
 
     @Autowired
@@ -129,11 +130,11 @@ class PaymentControllerTest {
     }
 
     @Test
-    void permissionsWithoutAUserIdAreUnauthorized() {
+    void scopeWithoutAUserIdIsUnauthorized() {
         webTestClient.post().uri(LIST_URI)
                 .bodyValue(Map.of())
                 .header(GatewayHeaders.USER_ROLES, "USER")
-                .header(GatewayHeaders.USER_PERMISSIONS, READ_ANY)
+                .header(GatewayHeaders.ACCESS_SCOPE, READ_ANY)
                 .exchange()
                 .expectStatus().isUnauthorized()
                 .expectBody()
@@ -146,7 +147,7 @@ class PaymentControllerTest {
         webTestClient.get().uri(PAYMENT_URI, PaymentFixtures.PAYMENT_ID)
                 .header(HttpHeaders.AUTHORIZATION, "Bearer not-a-real-token")
                 .header(GatewayHeaders.USER_ID, " ")
-                .header(GatewayHeaders.USER_PERMISSIONS, READ_ANY)
+                .header(GatewayHeaders.ACCESS_SCOPE, READ_ANY)
                 .exchange()
                 .expectStatus().isUnauthorized()
                 .expectHeader().contentType(MediaType.APPLICATION_PROBLEM_JSON)
@@ -175,7 +176,7 @@ class PaymentControllerTest {
                 .jsonPath("$.totalElements").isEqualTo(1)
                 .jsonPath("$.first").isEqualTo(true)
                 .jsonPath("$.last").isEqualTo(true);
-        verify(queryService, never()).search(any());
+        verify(queryService, never()).search(any(), any());
     }
 
     @Test
@@ -194,7 +195,7 @@ class PaymentControllerTest {
                 .jsonPath("$.page").isEqualTo(1)
                 .jsonPath("$.size").isEqualTo(5)
                 .jsonPath("$.totalElements").isEqualTo(0);
-        verify(queryService, never()).search(any());
+        verify(queryService, never()).search(any(), any());
     }
 
     @Test
@@ -211,7 +212,7 @@ class PaymentControllerTest {
                 .expectBody()
                 .jsonPath("$.totalElements").isEqualTo(1)
                 .jsonPath("$.content[0].userId").doesNotExist();
-        verify(queryService, never()).search(any());
+        verify(queryService, never()).search(any(), any());
     }
 
     @Test
@@ -230,7 +231,7 @@ class PaymentControllerTest {
     @Test
     void callerWithPaymentsReadSearchesTheLedger() {
         ArgumentCaptor<SearchRequest<PaymentSearchFilters>> request = ArgumentCaptor.captor();
-        when(queryService.search(request.capture())).thenReturn(Mono.just(PageResponse.of(
+        when(queryService.search(request.capture(), any())).thenReturn(Mono.just(PageResponse.of(
                 List.of(mapper.toResponse(PaymentFixtures.succeededPayment(), List.of())), 0, 20, 1)));
 
         asUser(PaymentFixtures.USER_B, READ_ANY)
@@ -263,7 +264,7 @@ class PaymentControllerTest {
                 .expectStatus().isOk()
                 .expectBody()
                 .jsonPath("$.totalElements").isEqualTo(0);
-        verify(queryService, never()).search(any());
+        verify(queryService, never()).search(any(), any());
     }
 
     @Test
@@ -309,9 +310,25 @@ class PaymentControllerTest {
         verifyNoInteractions(queryService);
     }
 
-    private WebTestClient asUser(String userId, String permissions) {
+    private WebTestClient asUser(String userId, String scope) {
         return webTestClient.mutate()
-                .defaultHeaders(GatewayUsers.user(userId, permissions))
+                .defaultHeaders(GatewayUsers.user(userId, scope))
                 .build();
+    }
+
+    @Test
+    void exportGivesACustomerOnlyTheirOwnPaymentsAsCsv() {
+        when(queryService.findOwn(eq(PaymentFixtures.USER_A), any())).thenReturn(Mono.just(PageResponse.of(
+                List.of(mapper.toOwnResponse(PaymentFixtures.succeededPayment(), List.of())), 0, 100, 1)));
+
+        asUser(PaymentFixtures.USER_A, READ_OWN)
+                .post().uri("/api/payments/export")
+                .exchange()
+                .expectStatus().isOk()
+                .expectHeader().contentTypeCompatibleWith("text/csv")
+                .expectHeader().valueEquals("X-Export-Truncated", "false")
+                .expectBody(String.class).value(csv -> assertThat(csv.lines()).hasSize(2)
+                        .first().asString().startsWith("paymentId,orderId,userId,amount,"));
+        verify(queryService, never()).search(any(), any());
     }
 }

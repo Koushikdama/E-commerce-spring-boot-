@@ -21,6 +21,7 @@ import static org.mockito.Mockito.when;
 import com.shopmcp.product.client.InventoryClient;
 import com.shopmcp.product.client.dto.CreateInventoryRequestDto;
 import com.shopmcp.product.client.dto.InventoryDto;
+import com.shopmcp.product.config.ProductLimits;
 import com.shopmcp.product.config.ProductProperties;
 import com.shopmcp.product.dto.request.CreateProductRequest;
 import com.shopmcp.product.dto.request.ProductAttributeRequest;
@@ -36,6 +37,7 @@ import com.shopmcp.product.exception.ProductDeactivatedByAdminException;
 import com.shopmcp.product.exception.ProductNotFoundException;
 import com.shopmcp.product.exception.ShopException;
 import com.shopmcp.product.exception.SkuAlreadyExistsException;
+import com.shopmcp.product.exception.ValidationException;
 import com.shopmcp.product.exception.VendorNotActiveException;
 import com.shopmcp.product.mapper.ProductMapper;
 import com.shopmcp.product.repository.ProductRepository;
@@ -46,6 +48,7 @@ import java.math.BigDecimal;
 import java.time.Duration;
 import java.util.List;
 import java.util.function.UnaryOperator;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -80,10 +83,11 @@ class ProductManagementServiceTest {
 
     @BeforeEach
     void setUp() {
-        ProductProperties properties = new ProductProperties(Duration.ofSeconds(60), 5,
+        ProductProperties properties = new ProductProperties(Duration.ofSeconds(60), 10_000, 5,
                 new ProductProperties.Images(8, 2_097_152), TestData.WISHLIST);
         service = new ProductManagementService(vendorContextService, productModerationService, categoryService,
-                productRepository, inventoryClient, new SlugGenerator(), timeSource, properties);
+                productRepository, inventoryClient, new SlugGenerator(), timeSource, properties,
+                new ProductLimits(100, 100_000, 10_000, 20));
         lenient().when(timeSource.now()).thenReturn(NOW);
         lenient().when(vendorContextService.requireApprovedVendor(VENDOR_A_USER))
                 .thenReturn(Mono.just(TestData.vendor(VENDOR_A, USER_A, "APPROVED")));
@@ -145,6 +149,39 @@ class ProductManagementServiceTest {
         StepVerifier.create(service.create(VENDOR_A_USER, createRequest("acme-eb-141", null, null)))
                 .expectError(SkuAlreadyExistsException.class)
                 .verify();
+    }
+
+    @Test
+    void createRejectsInitialStockAboveTheConfiguredLimit() {
+        CreateProductRequest request = new CreateProductRequest("acme-eb-141", "boAt Airdopes 141", null, null,
+                new BigDecimal("1299.00"), null, AUDIO, 100_001, null, List.of());
+
+        StepVerifier.create(service.create(VENDOR_A_USER, request))
+                .expectError(ValidationException.class)
+                .verify();
+        verifyNoInteractions(productRepository);
+    }
+
+    @Test
+    void createRejectsLowStockThresholdAboveTheConfiguredLimit() {
+        StepVerifier.create(service.create(VENDOR_A_USER, createRequest("acme-eb-141", 10_001, null)))
+                .expectError(ValidationException.class)
+                .verify();
+        verifyNoInteractions(productRepository);
+    }
+
+    @Test
+    void createRejectsMoreAttributesThanTheConfiguredLimit() {
+        List<ProductAttributeRequest> attributes = IntStream.rangeClosed(1, 21)
+                .mapToObj(number -> new ProductAttributeRequest("Attribute " + number, "Value"))
+                .toList();
+        CreateProductRequest request = new CreateProductRequest("acme-eb-141", "boAt Airdopes 141", null, null,
+                new BigDecimal("1299.00"), null, AUDIO, 50, null, attributes);
+
+        StepVerifier.create(service.create(VENDOR_A_USER, request))
+                .expectError(ValidationException.class)
+                .verify();
+        verifyNoInteractions(productRepository);
     }
 
     @Test

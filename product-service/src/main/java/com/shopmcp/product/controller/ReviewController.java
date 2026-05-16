@@ -9,6 +9,7 @@ import com.shopmcp.product.dto.response.ReviewResponse;
 import com.shopmcp.product.security.CurrentUserResolver;
 import com.shopmcp.product.service.ReviewService;
 import com.shopmcp.product.web.PageQuery;
+import com.shopmcp.product.web.Paging;
 import com.shopmcp.product.web.SortQuery;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
@@ -40,10 +41,12 @@ public class ReviewController {
 
     private final ReviewService reviewService;
     private final CurrentUserResolver currentUserResolver;
+    private final Paging paging;
 
-    public ReviewController(ReviewService reviewService, CurrentUserResolver currentUserResolver) {
+    public ReviewController(ReviewService reviewService, CurrentUserResolver currentUserResolver, Paging paging) {
         this.reviewService = reviewService;
         this.currentUserResolver = currentUserResolver;
+        this.paging = paging;
     }
 
     @PostMapping("/search")
@@ -54,7 +57,7 @@ public class ReviewController {
         SearchRequest<ProductReviewFilters> request = SearchRequest.orEmpty(body);
         SortQuery.requireNewestFirst(request.sort(), CREATED_AT);
         Integer rating = request.filtersOr(ProductReviewFilters.NONE).rating();
-        PageQuery pageQuery = request.pageQuery();
+        PageQuery pageQuery = paging.of(request.page(), request.size());
         return PathIds.uuid(PRODUCT_ID, productId)
                 .flatMap(id -> reviewService.listPublic(id, rating, pageQuery));
     }

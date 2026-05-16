@@ -2,7 +2,6 @@ package com.shopmcp.order.architecture;
 
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noFields;
-import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noMethods;
 
 import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
@@ -10,7 +9,6 @@ import com.tngtech.archunit.core.importer.ImportOption;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.RestController;
 
 class ArchitectureTest {
@@ -63,13 +61,8 @@ class ArchitectureTest {
     }
 
     @Test
-    void noClassUsesPreAuthorize() {
-        noClasses().should().beAnnotatedWith(PreAuthorize.class).check(classes);
-    }
-
-    @Test
-    void noMethodUsesPreAuthorize() {
-        noMethods().should().beAnnotatedWith(PreAuthorize.class).check(classes);
+    void noClassUsesSpringSecurity() {
+        noClasses().should().dependOnClassesThat().resideInAPackage("org.springframework.security..").check(classes);
     }
 
     @Test

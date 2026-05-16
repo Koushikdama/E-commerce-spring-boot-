@@ -17,6 +17,7 @@ import com.shopmcp.product.mapper.ReviewMapper;
 import com.shopmcp.product.repository.ProductRepository;
 import com.shopmcp.product.repository.ReviewFilter;
 import com.shopmcp.product.repository.ReviewRepository;
+import com.shopmcp.product.security.AccessScope;
 import com.shopmcp.product.security.CurrentUser;
 import com.shopmcp.product.web.PageQuery;
 import java.time.Instant;
@@ -94,7 +95,7 @@ public class ReviewService {
     }
 
     private Mono<Void> requireNotOwnStore(CurrentUser user, Product product) {
-        if (!user.permissions().contains(StorePermission.STORE_MANAGE)) {
+        if (!user.hasScope(AccessScope.STORE)) {
             return Mono.empty();
         }
         return vendorClient.findByUserId(user.userId())

@@ -27,7 +27,7 @@ public final class GatewayRequests {
         };
     }
 
-    public static Consumer<HttpHeaders> permissions(String... permissions) {
-        return headers -> headers.set(GatewayHeaders.USER_PERMISSIONS, String.join(SEPARATOR, permissions));
+    public static Consumer<HttpHeaders> scopes(String... scopes) {
+        return headers -> headers.set(GatewayHeaders.ACCESS_SCOPE, String.join(SEPARATOR, scopes));
     }
 }

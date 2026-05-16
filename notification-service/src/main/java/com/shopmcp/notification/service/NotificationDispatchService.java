@@ -52,7 +52,6 @@ public class NotificationDispatchService {
     static final String REASON_INTERNAL = "internal";
     static final String REASON_IN_APP = "in_app";
     static final String REASON_EMAIL_LOG = "email_log";
-    static final int MAX_ERROR_LENGTH = 500;
     private static final String REASON_SEPARATOR = ": ";
     private static final Logger log = LoggerFactory.getLogger(NotificationDispatchService.class);
 
@@ -119,7 +118,8 @@ public class NotificationDispatchService {
         return storeInApp(request, content, recipients)
                 .flatMap(stored -> Mono.zip(sendEmails(request, content, recipients), pushDispatcher.push(stored))
                         .map(sent -> new DispatchResult(recipients.size(), stored.size(),
-                                count(sent.getT1(), EmailStatus.SENT_MOCK), count(sent.getT1(), EmailStatus.FAILED),
+                                count(sent.getT1(), EmailStatus.SENT) + count(sent.getT1(), EmailStatus.SENT_MOCK),
+                                count(sent.getT1(), EmailStatus.FAILED),
                                 sent.getT2().sent(), sent.getT2().failed())));
     }
 
@@ -277,8 +277,9 @@ public class NotificationDispatchService {
                 : body.substring(0, emailProperties.previewLength());
     }
 
-    private static String truncate(String error) {
-        return error == null || error.length() <= MAX_ERROR_LENGTH ? error : error.substring(0, MAX_ERROR_LENGTH);
+    private String truncate(String error) {
+        int limit = properties.maxErrorLength();
+        return error == null || error.length() <= limit ? error : error.substring(0, limit);
     }
 
     private static int count(List<EmailStatus> statuses, EmailStatus status) {
